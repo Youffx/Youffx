@@ -1,0 +1,359 @@
+name: Linux Desktop (XFCE + noVNC)
+
+on:
+  workflow_dispatch:
+    inputs:
+      session_timeout:
+        description: "Timeout in hours (0 = no limit, max 6 on hosted runners)"
+        required: false
+        type: string
+        default: "5.5"
+      resolution:
+        description: "Display resolution (WIDTHxHEIGHTxDEPTH)"
+        required: false
+        type: string
+        default: "1920x1080x24"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      DISPLAY: ":1"
+      VNC_PORT: "5901"
+      NOVNC_PORT: "6080"
+      RESOLUTION: ${{ github.event.inputs.resolution || '1920x1080x24' }}
+
+    steps:
+      - name: Validate inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RESOLUTION" in
+            [0-9]*x[0-9]*x[0-9]*) ;;
+            *) echo "Invalid resolution format: $RESOLUTION (expected 1920x1080x24)"; exit 1 ;;
+          esac
+          case "${{ github.event.inputs.session_timeout || '5.5' }}" in
+            ''|*[!0-9.]*)
+              echo "Invalid session_timeout: must be a number (hours)"; exit 1 ;;
+          esac
+          echo "Resolution: $RESOLUTION"
+
+      - name: Install desktop and remote-access packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            xfce4 xfce4-terminal xfce4-goodies \
+            dbus-x11 x11-xserver-utils xfonts-base fonts-dejavu-core \
+            xvfb x11vnc novnc websockify \
+            firefox libreoffice-writer libreoffice-calc libreoffice-impress \
+            thunar mousepad \
+            curl ca-certificates procps netcat-openbsd
+          echo "Installed packages:"
+          x11vnc -version 2>&1 | head -2 || true
+          websockify --version 2>&1 | head -2 || true
+
+      - name: Install cloudflared
+        shell: bash
+        run: |
+          set -euo pipefail
+          wget -q -O /tmp/cloudflared-linux-amd64.deb \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+          sudo dpkg -i /tmp/cloudflared-linux-amd64.deb
+          cloudflared --version
+
+      - name: Start Xvfb virtual display
+        shell: bash
+        run: |
+          set -euo pipefail
+          W="${RESOLUTION%%x*}"
+          REST="${RESOLUTION#*x}"
+          H="${REST%%x*}"
+          D="${REST#*x}"
+          mkdir -p "$HOME/.desktop/logs"
+          Xvfb "$DISPLAY" -screen 0 "${W}x${H}x${D}" -nolisten tcp -ac \
+            >"$HOME/.desktop/logs/xvfb.log" 2>&1 &
+          echo $! > "$HOME/.desktop/xvfb.pid"
+          for i in $(seq 1 20); do
+            if xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
+              echo "Xvfb ready on $DISPLAY (${W}x${H}x${D})"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "Xvfb failed to become ready"
+          tail -n 100 "$HOME/.desktop/logs/xvfb.log" || true
+          exit 1
+
+      - name: Start XFCE4 desktop session
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DISPLAY="$DISPLAY"
+          export XDG_RUNTIME_DIR="$HOME/.desktop/runtime"
+          mkdir -p "$XDG_RUNTIME_DIR" "$HOME/.desktop/logs"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          # Start D-Bus session for the desktop; export its variables for later steps.
+          eval "$(dbus-launch --sh-syntax)"
+          echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_PID=$DBUS_SESSION_BUS_PID" >> "$GITHUB_ENV"
+          echo "$DBUS_SESSION_BUS_PID" > "$HOME/.desktop/dbus.pid"
+          startxfce4 >"$HOME/.desktop/logs/xfce.log" 2>&1 &
+          echo $! > "$HOME/.desktop/xfce.pid"
+          # Wait for a window manager to confirm the session is usable.
+          for i in $(seq 1 40); do
+            if pgrep -af 'xfwm4|xfce4-session' >/dev/null 2>&1; then
+              echo "XFCE4 session started"
+              pgrep -af 'xfwm4|xfce4-session' | head -5
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "XFCE4 did not report ready in time (continuing; desktop may still be starting)"
+          tail -n 60 "$HOME/.desktop/logs/xfce.log" || true
+
+      - name: Start VNC server (localhost only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DISPLAY="$DISPLAY"
+          mkdir -p "$HOME/.desktop/logs"
+          # Random password per run (no new secrets). Sent to Telegram; not printed.
+          VNC_PASS=$(python3 -c "import secrets,string; print(''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(24)))")
+          echo "::add-mask::$VNC_PASS"
+          x11vnc -storepasswd "$VNC_PASS" "$HOME/.desktop/vnc.pass" >/dev/null
+          chmod 600 "$HOME/.desktop/vnc.pass"
+          echo "VNC_PASS=$VNC_PASS" >> "$GITHUB_ENV"
+          # Bound to localhost only; no public VNC port. noVNC connects locally.
+          x11vnc -display "$DISPLAY" \
+            -rfbport "$VNC_PORT" \
+            -localhost \
+            -forever -shared \
+            -rfbauth "$HOME/.desktop/vnc.pass" \
+            -noxdamage -repeat \
+            -o "$HOME/.desktop/logs/x11vnc.log" \
+            -bg
+          for i in $(seq 1 20); do
+            if nc -z 127.0.0.1 "$VNC_PORT"; then
+              echo "x11vnc listening on 127.0.0.1:$VNC_PORT"
+              ss -tlnp | grep ":$VNC_PORT " || true
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "x11vnc failed to listen"
+          tail -n 100 "$HOME/.desktop/logs/x11vnc.log" || true
+          exit 1
+
+      - name: Start noVNC (websockify)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.desktop/logs"
+          NOVNC_WEB="/usr/share/novnc"
+          if [ ! -d "$NOVNC_WEB" ]; then
+            echo "noVNC web root not found at $NOVNC_WEB"
+            exit 1
+          fi
+          # Serve noVNC UI and proxy websocket -> localhost VNC.
+          websockify --web "$NOVNC_WEB" "$NOVNC_PORT" "127.0.0.1:$VNC_PORT" \
+            >"$HOME/.desktop/logs/websockify.log" 2>&1 &
+          echo $! > "$HOME/.desktop/websockify.pid"
+          for i in $(seq 1 20); do
+            if curl -fsS "http://127.0.0.1:${NOVNC_PORT}/vnc.html" >/dev/null 2>&1; then
+              echo "noVNC HTTP endpoint ready on 127.0.0.1:${NOVNC_PORT}"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "noVNC failed to become ready"
+          tail -n 120 "$HOME/.desktop/logs/websockify.log" || true
+          exit 1
+
+      - name: Verify local desktop stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== processes ==="
+          pgrep -af 'Xvfb|xfce4-session|xfwm4|x11vnc|websockify' || true
+          echo "=== listeners ==="
+          ss -tlnp | grep -E ":(${VNC_PORT}|${NOVNC_PORT}) " || true
+          echo "=== VNC bind check ==="
+          if ss -tln | grep -q "0.0.0.0:${VNC_PORT}\|:::${VNC_PORT}"; then
+            echo "ERROR: VNC is not bound to localhost only"; exit 1
+          fi
+          echo "VNC is localhost-only"
+          echo "=== noVNC http ==="
+          curl -fsSI "http://127.0.0.1:${NOVNC_PORT}/vnc.html" | head -5
+
+      - name: Start Cloudflare Quick Tunnel (noVNC)
+        id: tunnel
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.desktop/logs"
+          rm -f /tmp/cloudflared-desktop.log /tmp/cloudflared-desktop.pid
+          # Quick Tunnel: no extra secrets. URL is random and only lives while this job runs.
+          # VNC stays on localhost; only noVNC HTTP is tunneled.
+          nohup cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:${NOVNC_PORT}" \
+            > /tmp/cloudflared-desktop.log 2>&1 &
+          echo $! > /tmp/cloudflared-desktop.pid
+          DESKTOP_URL=""
+          for i in $(seq 1 120); do
+            if ! kill -0 "$(cat /tmp/cloudflared-desktop.pid)" 2>/dev/null; then
+              echo "cloudflared exited early"
+              tail -120 /tmp/cloudflared-desktop.log || true
+              exit 1
+            fi
+            DESKTOP_URL=$(grep -o 'https://[a-zA-Z0-9-]*\.trycloudflare\.com' /tmp/cloudflared-desktop.log | head -1 || true)
+            if [ -n "$DESKTOP_URL" ]; then
+              break
+            fi
+            sleep 1
+          done
+          if [ -z "$DESKTOP_URL" ]; then
+            echo "Failed to obtain Quick Tunnel URL"
+            tail -120 /tmp/cloudflared-desktop.log || true
+            exit 1
+          fi
+          echo "::add-mask::$DESKTOP_URL"
+          echo "desktop_url=$DESKTOP_URL" >> "$GITHUB_OUTPUT"
+          echo "DESKTOP_URL=$DESKTOP_URL" >> "$GITHUB_ENV"
+          echo "Cloudflare quick tunnel ready (URL masked in logs)."
+
+      - name: Send desktop URL to Telegram
+        env:
+          TOKEN: ${{ secrets.TG_TOKEN }}
+          CHATID: ${{ secrets.TG_CHATID }}
+          DESKTOP_URL: ${{ steps.tunnel.outputs.desktop_url }}
+          VNC_PASS: ${{ env.VNC_PASS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN:-}" ] || [ -z "${CHATID:-}" ]; then
+            echo "TG_TOKEN/TG_CHATID secrets missing; cannot send Telegram message."
+            exit 1
+          fi
+          echo "::add-mask::${DESKTOP_URL}"
+          echo "::add-mask::${VNC_PASS:-}"
+          MSG="*Linux Desktop Ready (XFCE/noVNC)*
+
+          *Open:* ${DESKTOP_URL}/vnc.html?autoconnect=1&resize=scale&password=${VNC_PASS}
+
+          VNC password (random, this run): \`${VNC_PASS}\`
+          VNC listens on 127.0.0.1 only (not exposed). Quick Tunnel URL is random and dies when the job ends.
+          Runner is ephemeral: download files before the session ends."
+
+          curl -sS -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            -d "chat_id=${CHATID}" \
+            -d "parse_mode=Markdown" \
+            --data-urlencode "text=${MSG}" > /dev/null
+          echo "Desktop URL sent to Telegram."
+
+      - name: Keep session alive and health-check
+        shell: bash
+        env:
+          SESSION_TIMEOUT_HOURS: ${{ github.event.inputs.session_timeout || '5.5' }}
+        run: |
+          set -euo pipefail
+          START=$(date +%s)
+          # Hosted runners cap jobs at 6h; default 5.5h leaves room for cleanup.
+          TIMEOUT_SECONDS=$(awk "BEGIN {printf \"%d\", (${SESSION_TIMEOUT_HOURS})*3600}")
+          echo "Health monitor running. Timeout: ${SESSION_TIMEOUT_HOURS}h (${TIMEOUT_SECONDS}s)."
+          echo "Create /tmp/stop-desktop to end the session early."
+
+          check_pidfile() {
+            local name="$1" file="$2"
+            if [ ! -f "$file" ]; then echo "$name: pidfile missing"; return 1; fi
+            local pid; pid=$(cat "$file")
+            if kill -0 "$pid" 2>/dev/null; then return 0; fi
+            echo "$name: process $pid not running"; return 1
+          }
+
+          while true; do
+            sleep 20
+
+            if [ -f /tmp/stop-desktop ]; then
+              echo "Stop requested (/tmp/stop-desktop). Ending session."
+              exit 0
+            fi
+
+            ELAPSED=$(( $(date +%s) - START ))
+            if [ "$TIMEOUT_SECONDS" -gt 0 ] && [ "$ELAPSED" -ge "$TIMEOUT_SECONDS" ]; then
+              echo "Session timeout reached (${SESSION_TIMEOUT_HOURS}h). Ending session."
+              exit 0
+            fi
+
+            # Core services must stay alive; fail fast so logs are visible.
+            check_pidfile "Xvfb" "$HOME/.desktop/xvfb.pid"
+            check_pidfile "websockify" "$HOME/.desktop/websockify.pid"
+            check_pidfile "cloudflared" "/tmp/cloudflared-desktop.pid"
+
+            if ! curl -fsS "http://127.0.0.1:${NOVNC_PORT}/vnc.html" >/dev/null 2>&1; then
+              echo "noVNC endpoint unhealthy"; exit 1
+            fi
+            if ! nc -z 127.0.0.1 "$VNC_PORT"; then
+              echo "VNC port not listening"; exit 1
+            fi
+
+            # Keep XFCE alive if it crashed (best effort).
+            if ! pgrep -af 'xfwm4|xfce4-session' >/dev/null 2>&1; then
+              echo "XFCE session not detected; attempting restart"
+              export DISPLAY="$DISPLAY"
+              startxfce4 >>"$HOME/.desktop/logs/xfce.log" 2>&1 &
+              echo $! > "$HOME/.desktop/xfce.pid"
+            fi
+          done
+
+      - name: Collect logs on failure
+        if: failure()
+        shell: bash
+        run: |
+          set +e
+          echo "=== listeners ==="
+          ss -tlnp || true
+          echo "=== processes ==="
+          pgrep -af 'Xvfb|xfce|x11vnc|websockify|cloudflared' || true
+          for f in "$HOME"/.desktop/logs/*.log /tmp/cloudflared-desktop.log; do
+            if [ -f "$f" ]; then
+              echo "===== $f ====="
+              tail -n 160 "$f"
+            fi
+          done
+
+      - name: Upload desktop logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-logs
+          path: |
+            /home/runner/.desktop/logs/
+            /tmp/cloudflared-desktop.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          echo "Cleaning up desktop session..."
+          for f in /tmp/cloudflared-desktop.pid "$HOME/.desktop/websockify.pid" "$HOME/.desktop/xfce.pid" "$HOME/.desktop/dbus.pid" "$HOME/.desktop/xvfb.pid"; do
+            if [ -f "$f" ]; then
+              kill "$(cat "$f")" 2>/dev/null || true
+            fi
+          done
+          pkill -f '[w]ebsockify' 2>/dev/null || true
+          pkill -f '[x]11vnc' 2>/dev/null || true
+          pkill -f '[c]loudflared tunnel' 2>/dev/null || true
+          pkill -f '[X]vfb :1' 2>/dev/null || true
+          echo "Cleanup done."
