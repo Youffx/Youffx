@@ -140,14 +140,15 @@ jobs:
           chmod 600 "$HOME/.desktop/vnc.pass"
           echo "VNC_PASS=$VNC_PASS" >> "$GITHUB_ENV"
           # Bound to localhost only; no public VNC port. noVNC connects locally.
-          x11vnc -display "$DISPLAY" \
+          nohup x11vnc -display "$DISPLAY" \
             -rfbport "$VNC_PORT" \
             -localhost \
             -forever -shared \
             -rfbauth "$HOME/.desktop/vnc.pass" \
             -noxdamage -repeat \
             -o "$HOME/.desktop/logs/x11vnc.log" \
-            -bg
+            >"$HOME/.desktop/logs/x11vnc.stdout.log" 2>&1 &
+          echo $! > "$HOME/.desktop/x11vnc.pid"
           for i in $(seq 1 20); do
             if nc -z 127.0.0.1 "$VNC_PORT"; then
               echo "x11vnc listening on 127.0.0.1:$VNC_PORT"
@@ -209,34 +210,47 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.desktop/logs"
-          rm -f /tmp/cloudflared-desktop.log /tmp/cloudflared-desktop.pid
           # Quick Tunnel: no extra secrets. URL is random and only lives while this job runs.
           # VNC stays on localhost; only noVNC HTTP is tunneled.
-          nohup cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:${NOVNC_PORT}" \
-            > /tmp/cloudflared-desktop.log 2>&1 &
-          echo $! > /tmp/cloudflared-desktop.pid
+          # Retry: trycloudflare.com is rate-limited/occasionally flaky (429).
           DESKTOP_URL=""
-          for i in $(seq 1 120); do
-            if ! kill -0 "$(cat /tmp/cloudflared-desktop.pid)" 2>/dev/null; then
-              echo "cloudflared exited early"
-              tail -120 /tmp/cloudflared-desktop.log || true
-              exit 1
-            fi
-            DESKTOP_URL=$(grep -o 'https://[a-zA-Z0-9-]*\.trycloudflare\.com' /tmp/cloudflared-desktop.log | head -1 || true)
+          for attempt in 1 2 3; do
+            echo "Starting cloudflared quick tunnel (attempt $attempt/3)..."
+            rm -f /tmp/cloudflared-desktop.log /tmp/cloudflared-desktop.pid
+            nohup cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:${NOVNC_PORT}" \
+              > /tmp/cloudflared-desktop.log 2>&1 &
+            echo $! > /tmp/cloudflared-desktop.pid
+            DESKTOP_URL=""
+            for i in $(seq 1 90); do
+              if ! kill -0 "$(cat /tmp/cloudflared-desktop.pid)" 2>/dev/null; then
+                echo "cloudflared exited early (attempt $attempt)"
+                tail -80 /tmp/cloudflared-desktop.log || true
+                break
+              fi
+              DESKTOP_URL=$(grep -o 'https://[a-zA-Z0-9-]*\.trycloudflare\.com' /tmp/cloudflared-desktop.log | head -1 || true)
+              if [ -n "$DESKTOP_URL" ]; then
+                break
+              fi
+              sleep 1
+            done
             if [ -n "$DESKTOP_URL" ]; then
               break
             fi
-            sleep 1
+            if [ -f /tmp/cloudflared-desktop.pid ]; then
+              kill "$(cat /tmp/cloudflared-desktop.pid)" 2>/dev/null || true
+            fi
+            echo "Tunnel attempt $attempt failed; retrying in 10s..."
+            sleep 10
           done
           if [ -z "$DESKTOP_URL" ]; then
-            echo "Failed to obtain Quick Tunnel URL"
+            echo "Failed to obtain Quick Tunnel URL after 3 attempts"
             tail -120 /tmp/cloudflared-desktop.log || true
             exit 1
           fi
           echo "::add-mask::$DESKTOP_URL"
           echo "desktop_url=$DESKTOP_URL" >> "$GITHUB_OUTPUT"
           echo "DESKTOP_URL=$DESKTOP_URL" >> "$GITHUB_ENV"
-          echo "Cloudflare quick tunnel ready (URL masked in logs)."
+          echo "Cloudflare quick tunnel ready (URL masked in logs)." 
 
       - name: Send desktop URL to Telegram
         env:
@@ -310,7 +324,15 @@ jobs:
               echo "noVNC endpoint unhealthy"; exit 1
             fi
             if ! nc -z 127.0.0.1 "$VNC_PORT"; then
-              echo "VNC port not listening"; exit 1
+              echo "VNC port not listening; restarting x11vnc"
+              nohup x11vnc -display "$DISPLAY" -rfbport "$VNC_PORT" -localhost -forever -shared \
+                -rfbauth "$HOME/.desktop/vnc.pass" -noxdamage -repeat \
+                -o "$HOME/.desktop/logs/x11vnc.log" >>"$HOME/.desktop/logs/x11vnc.stdout.log" 2>&1 &
+              echo $! > "$HOME/.desktop/x11vnc.pid"
+              sleep 2
+              if ! nc -z 127.0.0.1 "$VNC_PORT"; then
+                echo "VNC port still not listening after restart"; exit 1
+              fi
             fi
 
             # Keep XFCE alive if it crashed (best effort).
@@ -355,7 +377,7 @@ jobs:
         run: |
           set +e
           echo "Cleaning up desktop session..."
-          for f in /tmp/cloudflared-desktop.pid "$HOME/.desktop/websockify.pid" "$HOME/.desktop/xfce.pid" "$HOME/.desktop/dbus.pid" "$HOME/.desktop/xvfb.pid"; do
+          for f in /tmp/cloudflared-desktop.pid "$HOME/.desktop/websockify.pid" "$HOME/.desktop/x11vnc.pid" "$HOME/.desktop/xfce.pid" "$HOME/.desktop/dbus.pid" "$HOME/.desktop/xvfb.pid"; do
             if [ -f "$f" ]; then
               kill "$(cat "$f")" 2>/dev/null || true
             fi
