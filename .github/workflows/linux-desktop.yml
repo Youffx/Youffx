@@ -83,8 +83,14 @@ jobs:
           Xvfb "$DISPLAY" -screen 0 "${W}x${H}x${D}" -nolisten tcp -ac \
             >"$HOME/.desktop/logs/xvfb.log" 2>&1 &
           echo $! > "$HOME/.desktop/xvfb.pid"
-          for i in $(seq 1 20); do
-            if xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
+          SOCK="/tmp/.X11-unix/X${DISPLAY#:}"
+          for i in $(seq 1 30); do
+            if [ -S "$SOCK" ]; then
+              echo "Xvfb ready on $DISPLAY (${W}x${H}x${D})"
+              exit 0
+            fi
+            # fallback: xdpyinfo if available
+            if command -v xdpyinfo >/dev/null 2>&1 && xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
               echo "Xvfb ready on $DISPLAY (${W}x${H}x${D})"
               exit 0
             fi
@@ -194,6 +200,8 @@ jobs:
           echo "VNC is localhost-only"
           echo "=== noVNC http ==="
           curl -fsSI "http://127.0.0.1:${NOVNC_PORT}/vnc.html" | head -5
+          echo "=== display ==="
+          echo "DISPLAY=$DISPLAY"; ls -l /tmp/.X11-unix/ 2>/dev/null || true
 
       - name: Start Cloudflare Quick Tunnel (noVNC)
         id: tunnel
