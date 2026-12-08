@@ -81,6 +81,7 @@ jobs:
     outputs:
       kern_ver: ${{ steps.kinfo.outputs.version }}
       commit_log: ${{ steps.kinfo.outputs.commit }}
+      commit_ts: ${{ steps.kinfo.outputs.commit_ts }}
       compiler_ver: ${{ steps.kinfo.outputs.compiler }}
       device_name: ${{ steps.cfg.outputs.name }}
       build_time: ${{ steps.calc.outputs.duration }}
@@ -281,6 +282,7 @@ jobs:
         run: |
           cd kernel
           echo "commit=$(git log -1 --format='%h %s')" >> $GITHUB_OUTPUT
+          echo "commit_ts=$(git log -1 --format='%ct')" >> $GITHUB_OUTPUT
           echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
@@ -482,6 +484,7 @@ jobs:
         run: |
           cd kernel
           echo "commit=$(git log -1 --format='%h %s')" >> $GITHUB_OUTPUT
+          echo "commit_ts=$(git log -1 --format='%ct')" >> $GITHUB_OUTPUT
           echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
@@ -706,6 +709,7 @@ jobs:
         run: |
           cd kernel
           echo "commit=$(git log -1 --format='%h %s')" >> $GITHUB_OUTPUT
+          echo "commit_ts=$(git log -1 --format='%ct')" >> $GITHUB_OUTPUT
           echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
@@ -722,6 +726,7 @@ jobs:
     outputs:
       kern_ver: ${{ steps.kinfo.outputs.version }}
       commit_log: ${{ steps.kinfo.outputs.commit }}
+      commit_ts: ${{ steps.kinfo.outputs.commit_ts }}
       compiler_ver: ${{ steps.kinfo.outputs.compiler }}
       device_name: ${{ steps.cfg.outputs.name }}
       build_time: ${{ steps.calc.outputs.duration }}
@@ -922,6 +927,7 @@ jobs:
         run: |
           cd kernel
           echo "commit=$(git log -1 --format='%h %s')" >> $GITHUB_OUTPUT
+          echo "commit_ts=$(git log -1 --format='%ct')" >> $GITHUB_OUTPUT
           echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
@@ -938,6 +944,7 @@ jobs:
     outputs:
       kern_ver: ${{ steps.kinfo.outputs.version }}
       commit_log: ${{ steps.kinfo.outputs.commit }}
+      commit_ts: ${{ steps.kinfo.outputs.commit_ts }}
       compiler_ver: ${{ steps.kinfo.outputs.compiler }}
       device_name: ${{ steps.cfg.outputs.name }}
       build_time: ${{ steps.calc.outputs.duration }}
@@ -1138,6 +1145,7 @@ jobs:
         run: |
           cd kernel
           echo "commit=$(git log -1 --format='%h %s')" >> $GITHUB_OUTPUT
+          echo "commit_ts=$(git log -1 --format='%ct')" >> $GITHUB_OUTPUT
           echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
@@ -1174,6 +1182,25 @@ jobs:
           echo "ZIPs to release:"
           ls -lh final/
 
+      - name: Select Latest Commit
+        id: latest
+        run: |
+          KSU_TS="${{ needs.build-ksu.outputs.commit_ts }}"
+          SUSFS_TS="${{ needs.build-ksu-susfs.outputs.commit_ts }}"
+          DS_TS="${{ needs.build-droidspaces.outputs.commit_ts }}"
+          KSU_TS=${KSU_TS:-0}; SUSFS_TS=${SUSFS_TS:-0}; DS_TS=${DS_TS:-0}
+          BEST_TS=$KSU_TS
+          BEST_LOG="${{ needs.build-ksu.outputs.commit_log }}"
+          if [ "$SUSFS_TS" -gt "$BEST_TS" ]; then
+            BEST_TS=$SUSFS_TS
+            BEST_LOG="${{ needs.build-ksu-susfs.outputs.commit_log }}"
+          fi
+          if [ "$DS_TS" -gt "$BEST_TS" ]; then
+            BEST_TS=$DS_TS
+            BEST_LOG="${{ needs.build-droidspaces.outputs.commit_log }}"
+          fi
+          echo "commit=$BEST_LOG" >> $GITHUB_OUTPUT
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
@@ -1200,10 +1227,7 @@ jobs:
             | KSU SUSFS | ${{ needs.build-ksu-susfs.outputs.build_time }} | `${{ needs.build-ksu-susfs.outputs.zip_hash }}` |
             | DroidSpaces | ${{ needs.build-droidspaces.outputs.build_time }} | `${{ needs.build-droidspaces.outputs.zip_hash }}` |
 
-            **Latest Commits:**
-            - KSU: `${{ needs.build-ksu.outputs.commit_log }}`
-            - KSU SUSFS: `${{ needs.build-ksu-susfs.outputs.commit_log }}`
-            - DroidSpaces: `${{ needs.build-droidspaces.outputs.commit_log }}`
+            **Latest Commit:** `${{ steps.latest.outputs.commit }}`
           files: final/*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1238,10 +1262,7 @@ jobs:
           *Date:* \`$BUILD_DATE\`
           *Root Method:* \`BakaSU\`
           *Build Variants:* \`KSU, Non-KSU, KSU NoMount, KSU SUSFS, DroidSpaces\`
-          *Latest Commits:*
-          • *KSU:* \`${{ needs.build-ksu.outputs.commit_log }}\`
-          • *KSU SUSFS:* \`${{ needs.build-ksu-susfs.outputs.commit_log }}\`
-          • *DroidSpaces:* \`${{ needs.build-droidspaces.outputs.commit_log }}\`
+          *Latest Commit:* \`${{ steps.latest.outputs.commit }}\`
           *Build Statistics:*
           • *KSU:* *${{ needs.build-ksu.outputs.build_time }}* | *md5:* \`${{ needs.build-ksu.outputs.zip_hash }}\`
           • *Non-KSU:* *${{ needs.build-nonksu.outputs.build_time }}* | *md5:* \`${{ needs.build-nonksu.outputs.zip_hash }}\`
