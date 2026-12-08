@@ -930,22 +930,6 @@ jobs:
 
           git clone --depth=$DEPTH --branch $BRANCH "$REPO" kernel
 
-      - name: Apply Lineage Diff
-        if: ${{ inputs.m_bank }}
-        run: |
-          curl -fsSL \
-            https://raw.githubusercontent.com/Youffx/Youffx/master/configs/lineage.diff \
-            -o kernel/lineage.diff
-
-          cd kernel
-
-          git apply --check lineage.diff
-          git apply lineage.diff
-
-          rm lineage.diff
-
-          echo "Lineage diff applied successfully!"
-
       - name: Setup Clang 20
         run: |
           if [ ! -d "llvm/bin" ]; then
