@@ -155,8 +155,27 @@ jobs:
             export LLVM_DIR="$PWD/llvm"
             rm -rf "$LLVM_DIR"
             mkdir -p "$LLVM_DIR"
-            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r547379.tar.gz" | tar xz -C "$LLVM_DIR"
-            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/mlgo-models.tar.gz" | tar xz -C "$LLVM_DIR" || true
+            CLANG_URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r547379.tar.gz"
+            MLGO_URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/mlgo-models.tar.gz"
+            ok=0
+            for i in 1 2 3 4 5 6; do
+              echo "Downloading clang-r547379 (attempt $i/6)..."
+              if curl -fL --connect-timeout 30 --max-time 900 --retry 3 --retry-all-errors --retry-delay 5 -o /tmp/clang-r547379.tar.gz "$CLANG_URL" && gzip -t /tmp/clang-r547379.tar.gz; then
+                ok=1
+                break
+              fi
+              echo "Download incomplete or corrupt, retrying in 10s..."
+              rm -f /tmp/clang-r547379.tar.gz
+              sleep 10
+            done
+            if [ "$ok" != "1" ]; then
+              echo "Failed to download a valid clang-r547379 archive after 6 attempts"
+              exit 1
+            fi
+            tar xzf /tmp/clang-r547379.tar.gz -C "$LLVM_DIR"
+            rm -f /tmp/clang-r547379.tar.gz
+            curl -fL --connect-timeout 30 --max-time 300 --retry 3 --retry-all-errors --retry-delay 5 -o /tmp/mlgo-models.tar.gz "$MLGO_URL" && tar xzf /tmp/mlgo-models.tar.gz -C "$LLVM_DIR" || true
+            rm -f /tmp/mlgo-models.tar.gz
           fi
           echo "$PWD/llvm/bin" >> $GITHUB_PATH
 
@@ -348,8 +367,27 @@ jobs:
             export LLVM_DIR="$PWD/llvm"
             rm -rf "$LLVM_DIR"
             mkdir -p "$LLVM_DIR"
-            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r547379.tar.gz" | tar xz -C "$LLVM_DIR"
-            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/mlgo-models.tar.gz" | tar xz -C "$LLVM_DIR" || true
+            CLANG_URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r547379.tar.gz"
+            MLGO_URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/mlgo-models.tar.gz"
+            ok=0
+            for i in 1 2 3 4 5 6; do
+              echo "Downloading clang-r547379 (attempt $i/6)..."
+              if curl -fL --connect-timeout 30 --max-time 900 --retry 3 --retry-all-errors --retry-delay 5 -o /tmp/clang-r547379.tar.gz "$CLANG_URL" && gzip -t /tmp/clang-r547379.tar.gz; then
+                ok=1
+                break
+              fi
+              echo "Download incomplete or corrupt, retrying in 10s..."
+              rm -f /tmp/clang-r547379.tar.gz
+              sleep 10
+            done
+            if [ "$ok" != "1" ]; then
+              echo "Failed to download a valid clang-r547379 archive after 6 attempts"
+              exit 1
+            fi
+            tar xzf /tmp/clang-r547379.tar.gz -C "$LLVM_DIR"
+            rm -f /tmp/clang-r547379.tar.gz
+            curl -fL --connect-timeout 30 --max-time 300 --retry 3 --retry-all-errors --retry-delay 5 -o /tmp/mlgo-models.tar.gz "$MLGO_URL" && tar xzf /tmp/mlgo-models.tar.gz -C "$LLVM_DIR" || true
+            rm -f /tmp/mlgo-models.tar.gz
           fi
           echo "$PWD/llvm/bin" >> $GITHUB_PATH
 
@@ -536,8 +574,27 @@ jobs:
             export LLVM_DIR="$PWD/llvm"
             rm -rf "$LLVM_DIR"
             mkdir -p "$LLVM_DIR"
-            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r547379.tar.gz" | tar xz -C "$LLVM_DIR"
-            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/mlgo-models.tar.gz" | tar xz -C "$LLVM_DIR" || true
+            CLANG_URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r547379.tar.gz"
+            MLGO_URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/mlgo-models.tar.gz"
+            ok=0
+            for i in 1 2 3 4 5 6; do
+              echo "Downloading clang-r547379 (attempt $i/6)..."
+              if curl -fL --connect-timeout 30 --max-time 900 --retry 3 --retry-all-errors --retry-delay 5 -o /tmp/clang-r547379.tar.gz "$CLANG_URL" && gzip -t /tmp/clang-r547379.tar.gz; then
+                ok=1
+                break
+              fi
+              echo "Download incomplete or corrupt, retrying in 10s..."
+              rm -f /tmp/clang-r547379.tar.gz
+              sleep 10
+            done
+            if [ "$ok" != "1" ]; then
+              echo "Failed to download a valid clang-r547379 archive after 6 attempts"
+              exit 1
+            fi
+            tar xzf /tmp/clang-r547379.tar.gz -C "$LLVM_DIR"
+            rm -f /tmp/clang-r547379.tar.gz
+            curl -fL --connect-timeout 30 --max-time 300 --retry 3 --retry-all-errors --retry-delay 5 -o /tmp/mlgo-models.tar.gz "$MLGO_URL" && tar xzf /tmp/mlgo-models.tar.gz -C "$LLVM_DIR" || true
+            rm -f /tmp/mlgo-models.tar.gz
           fi
           echo "$PWD/llvm/bin" >> $GITHUB_PATH
 
@@ -739,8 +796,27 @@ jobs:
             export LLVM_DIR="$PWD/llvm"
             rm -rf "$LLVM_DIR"
             mkdir -p "$LLVM_DIR"
-            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r547379.tar.gz" | tar xz -C "$LLVM_DIR"
-            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/mlgo-models.tar.gz" | tar xz -C "$LLVM_DIR" || true
+            CLANG_URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r547379.tar.gz"
+            MLGO_URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/mlgo-models.tar.gz"
+            ok=0
+            for i in 1 2 3 4 5 6; do
+              echo "Downloading clang-r547379 (attempt $i/6)..."
+              if curl -fL --connect-timeout 30 --max-time 900 --retry 3 --retry-all-errors --retry-delay 5 -o /tmp/clang-r547379.tar.gz "$CLANG_URL" && gzip -t /tmp/clang-r547379.tar.gz; then
+                ok=1
+                break
+              fi
+              echo "Download incomplete or corrupt, retrying in 10s..."
+              rm -f /tmp/clang-r547379.tar.gz
+              sleep 10
+            done
+            if [ "$ok" != "1" ]; then
+              echo "Failed to download a valid clang-r547379 archive after 6 attempts"
+              exit 1
+            fi
+            tar xzf /tmp/clang-r547379.tar.gz -C "$LLVM_DIR"
+            rm -f /tmp/clang-r547379.tar.gz
+            curl -fL --connect-timeout 30 --max-time 300 --retry 3 --retry-all-errors --retry-delay 5 -o /tmp/mlgo-models.tar.gz "$MLGO_URL" && tar xzf /tmp/mlgo-models.tar.gz -C "$LLVM_DIR" || true
+            rm -f /tmp/mlgo-models.tar.gz
           fi
           echo "$PWD/llvm/bin" >> $GITHUB_PATH
 
@@ -936,8 +1012,27 @@ jobs:
             export LLVM_DIR="$PWD/llvm"
             rm -rf "$LLVM_DIR"
             mkdir -p "$LLVM_DIR"
-            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r547379.tar.gz" | tar xz -C "$LLVM_DIR"
-            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/mlgo-models.tar.gz" | tar xz -C "$LLVM_DIR" || true
+            CLANG_URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r547379.tar.gz"
+            MLGO_URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/mlgo-models.tar.gz"
+            ok=0
+            for i in 1 2 3 4 5 6; do
+              echo "Downloading clang-r547379 (attempt $i/6)..."
+              if curl -fL --connect-timeout 30 --max-time 900 --retry 3 --retry-all-errors --retry-delay 5 -o /tmp/clang-r547379.tar.gz "$CLANG_URL" && gzip -t /tmp/clang-r547379.tar.gz; then
+                ok=1
+                break
+              fi
+              echo "Download incomplete or corrupt, retrying in 10s..."
+              rm -f /tmp/clang-r547379.tar.gz
+              sleep 10
+            done
+            if [ "$ok" != "1" ]; then
+              echo "Failed to download a valid clang-r547379 archive after 6 attempts"
+              exit 1
+            fi
+            tar xzf /tmp/clang-r547379.tar.gz -C "$LLVM_DIR"
+            rm -f /tmp/clang-r547379.tar.gz
+            curl -fL --connect-timeout 30 --max-time 300 --retry 3 --retry-all-errors --retry-delay 5 -o /tmp/mlgo-models.tar.gz "$MLGO_URL" && tar xzf /tmp/mlgo-models.tar.gz -C "$LLVM_DIR" || true
+            rm -f /tmp/mlgo-models.tar.gz
           fi
           echo "$PWD/llvm/bin" >> $GITHUB_PATH
 
