@@ -43,6 +43,7 @@ jobs:
       nonksu: ${{ steps.check.outputs.nonksu }}
       nomount: ${{ steps.check.outputs.nomount }}
       ksu-susfs: ${{ steps.check.outputs.ksu-susfs }}
+      droidspaces: ${{ steps.check.outputs.droidspaces }}
       all_found: ${{ steps.check.outputs.all_found }}
     steps:
       - name: Check cache existence
@@ -60,11 +61,13 @@ jobs:
           NONKSU=$(check_cache ccache-nonksu)
           NOMOUNT=$(check_cache ccache-nomount)
           KSU_SUSFS=$(check_cache ccache-ksu-susfs)
+          DROIDSPACES=$(check_cache ccache-droidspaces)
           echo "ksu=$KSU" >> $GITHUB_OUTPUT
           echo "nonksu=$NONKSU" >> $GITHUB_OUTPUT
           echo "nomount=$NOMOUNT" >> $GITHUB_OUTPUT
           echo "ksu-susfs=$KSU_SUSFS" >> $GITHUB_OUTPUT
-          if [ "$KSU" = "found" ] && [ "$NONKSU" = "found" ] && [ "$NOMOUNT" = "found" ] && [ "$KSU_SUSFS" = "found" ]; then
+          echo "droidspaces=$DROIDSPACES" >> $GITHUB_OUTPUT
+          if [ "$KSU" = "found" ] && [ "$NONKSU" = "found" ] && [ "$NOMOUNT" = "found" ] && [ "$KSU_SUSFS" = "found" ] && [ "$DROIDSPACES" = "found" ]; then
             echo "all_found=true" >> $GITHUB_OUTPUT
           else
             echo "all_found=false" >> $GITHUB_OUTPUT
@@ -916,11 +919,224 @@ jobs:
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
 # =========================
+# BUILD DROIDSPACES
+# =========================
+  build-droidspaces:
+    name: Build DroidSpaces
+    needs: detect-missing-cache
+    if: >-
+      needs.detect-missing-cache.outputs.all_found == 'true' ||
+      needs.detect-missing-cache.outputs.droidspaces == 'missing'
+    runs-on: ubuntu-latest
+    outputs:
+      kern_ver: ${{ steps.kinfo.outputs.version }}
+      commit_log: ${{ steps.kinfo.outputs.commit }}
+      compiler_ver: ${{ steps.kinfo.outputs.compiler }}
+      device_name: ${{ steps.cfg.outputs.name }}
+      build_time: ${{ steps.calc.outputs.duration }}
+      zip_hash: ${{ steps.calc.outputs.hash }}
+
+    steps:
+      - name: Start Timer
+        id: start_timer
+        run: echo "start=$(date +%s)" >> $GITHUB_OUTPUT
+
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Configure Swap
+        run: |
+          if [ -f /swapfile ]; then
+            sudo swapoff /swapfile || true
+          fi
+
+          sudo fallocate -l 8G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-performance.conf
+          sudo sysctl --system
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex git gnupg gperf \
+            libelf-dev lz4 libncurses5-dev libssl-dev lzop rsync zip zlib1g-dev jq
+
+      - name: Restore ccache
+        uses: actions/cache@v5
+        with:
+          path: .ccache
+          key: ccache-droidspaces-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-droidspaces-${{ runner.os }}-
+
+      - name: Cache Clang 20
+        id: cache-llvm
+        uses: actions/cache@v5
+        with:
+          path: llvm
+          key: llvm-mlgo-r547379
+
+      - name: Load Config
+        id: cfg
+        run: |
+          CONFIG=$(jq -c ".[3]" configs/bakasu.json)
+          NAME=$(echo "$CONFIG" | jq -r '.name')
+          echo "config=$CONFIG" >> $GITHUB_OUTPUT
+          echo "name=$NAME" >> $GITHUB_OUTPUT
+
+      - name: Clone Kernel
+        env:
+          PAT_TOKEN: ${{ secrets.REPO_A_PAT }}
+        run: |
+          REPO=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '.kernel.repo')
+          BRANCH=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '.kernel.branch')
+          DEPTH=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '.kernel.fetchDepth')
+
+          REPO=$(echo "$REPO" | sed "s|https://|https://${PAT_TOKEN}@|")
+
+          git clone --depth=$DEPTH --branch $BRANCH "$REPO" kernel
+
+      - name: Apply Lineage Diff
+        if: ${{ inputs.m_bank }}
+        run: |
+          curl -fsSL \
+            https://raw.githubusercontent.com/Youffx/Youffx/master/configs/lineage.diff \
+            -o kernel/lineage.diff
+
+          cd kernel
+
+          git apply --check lineage.diff
+          git apply lineage.diff
+
+          rm lineage.diff
+
+          echo "Lineage diff applied successfully!"
+
+      - name: Setup Clang 20
+        run: |
+          if [ ! -d "llvm/bin" ]; then
+            export LLVM_DIR="$PWD/llvm"
+            rm -rf "$LLVM_DIR"
+            mkdir -p "$LLVM_DIR"
+            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r547379.tar.gz" | tar xz -C "$LLVM_DIR"
+            wget -qO- "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/mlgo-models.tar.gz" | tar xz -C "$LLVM_DIR" || true
+          fi
+          echo "$PWD/llvm/bin" >> $GITHUB_PATH
+
+      - name: Setup ccache
+        run: |
+          ccache -M 10G
+          ccache -o compression=true
+          ccache -o base_dir=$GITHUB_WORKSPACE
+          ccache -o hash_dir=false
+          ccache -z
+
+      - name: Apply Root Method BakaSU
+        run: |
+          cd kernel
+          if [ -z "${{ github.event.inputs.bakasu_ref }}" ]; then
+            curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash
+          else
+            curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s "${{ github.event.inputs.bakasu_ref }}"
+          fi
+          cd ..
+
+      - name: Build Kernel DroidSpaces
+        id: build_timer
+        run: |
+          BUILD_START=$(date +%s)
+
+          DEFCONFIG=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '."ksu-defconfig"')
+
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export PATH="$PWD/llvm/bin:$PATH"
+          export KBUILD_BUILD_USER="youffx"
+          export KBUILD_BUILD_HOST="collection"
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
+          export CC="ccache clang"
+          export CXX="ccache clang++"
+          export CCACHE_COMPILERCHECK=content
+          export CCACHE_MAXSIZE=10G
+          export KBUILD_CFLAGS="-mllvm -enable-ml-inliner=release -mllvm -enable-ml-regalloc=release"
+
+          ccache -s
+
+          cd kernel
+
+          make O=out $DEFCONFIG
+          make O=out olddefconfig
+
+          make -j$(nproc --all) O=out \
+            ARCH=arm64 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            CC="ccache clang" \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            Image.gz-dtb
+
+          BUILD_END=$(date +%s)
+          echo "duration=$((BUILD_END - BUILD_START))" >> $GITHUB_OUTPUT
+
+      - name: Package Flashable Zip (DroidSpaces)
+        run: |
+          DATE=$(TZ='Asia/Jakarta' date +"%Y%m%d-%H%M")
+          KSU_NAME="BakaSU"
+          ZIP_NAME="Dominance-${KSU_NAME}-DroidSpaces-${DATE}"
+
+          IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
+          mkdir -p output
+          cp "$IMAGE" .github/Flash/kernels/
+
+          cd .github/Flash/
+          zip -r "../../output/${ZIP_NAME}.zip" ./*
+          cd ../../
+
+      - name: Calculate Metadata
+        id: calc
+        run: |
+          DIFF=${{ steps.build_timer.outputs.duration }}
+          MIN=$((DIFF / 60))
+          SEC=$((DIFF % 60))
+          echo "duration=${MIN}m ${SEC}s" >> $GITHUB_OUTPUT
+          HASH=$(md5sum output/*.zip | awk '{print $1}')
+          echo "hash=$HASH" >> $GITHUB_OUTPUT
+
+      - name: Upload ZIP
+        uses: actions/upload-artifact@v5
+        with:
+          name: zip-droidspaces
+          path: output/*.zip
+          retention-days: 7
+
+      - name: Show ccache statistics
+        run: ccache -s
+
+      - name: Get Kernel Info
+        id: kinfo
+        run: |
+          cd kernel
+          echo "commit=$(git log -1 --format='%h %s')" >> $GITHUB_OUTPUT
+          echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
+          echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
+
+# =========================
 # RELEASE
 # =========================
   release:
     name: Release
-    needs: [detect-missing-cache, build-ksu, build-nonksu, build-nomount, build-ksu-susfs]
+    needs: [detect-missing-cache, build-ksu, build-nonksu, build-nomount, build-ksu-susfs, build-droidspaces]
     if: >-
       always() &&
       needs.detect-missing-cache.outputs.all_found == 'true' &&
@@ -972,6 +1188,7 @@ jobs:
             | Non-KSU | ${{ needs.build-nonksu.outputs.build_time }} | `${{ needs.build-nonksu.outputs.zip_hash }}` |
             | KSU NoMount | ${{ needs.build-nomount.outputs.build_time }} | `${{ needs.build-nomount.outputs.zip_hash }}` |
             | KSU SUSFS | ${{ needs.build-ksu-susfs.outputs.build_time }} | `${{ needs.build-ksu-susfs.outputs.zip_hash }}` |
+            | DroidSpaces | ${{ needs.build-droidspaces.outputs.build_time }} | `${{ needs.build-droidspaces.outputs.zip_hash }}` |
 
             **Latest Commit:** `${{ needs.build-ksu.outputs.commit_log }}`
           files: final/*.zip
@@ -1007,13 +1224,14 @@ jobs:
           *Compiler:* \`${{ needs.build-ksu.outputs.compiler_ver }}\`
           *Date:* \`$BUILD_DATE\`
           *Root Method:* \`BakaSU\`
-          *Build Variants:* \`KSU, Non-KSU, KSU NoMount, KSU SUSFS\`
+          *Build Variants:* \`KSU, Non-KSU, KSU NoMount, KSU SUSFS, DroidSpaces\`
           *Latest Commit:* \`${{ needs.build-ksu.outputs.commit_log }}\`
           *Build Statistics:*
           • *KSU:* *${{ needs.build-ksu.outputs.build_time }}* | *md5:* \`${{ needs.build-ksu.outputs.zip_hash }}\`
           • *Non-KSU:* *${{ needs.build-nonksu.outputs.build_time }}* | *md5:* \`${{ needs.build-nonksu.outputs.zip_hash }}\`
           • *KSU NoMount:* *${{ needs.build-nomount.outputs.build_time }}* | *md5:* \`${{ needs.build-nomount.outputs.zip_hash }}\`
           • *KSU SUSFS:* *${{ needs.build-ksu-susfs.outputs.build_time }}* | *md5:* \`${{ needs.build-ksu-susfs.outputs.zip_hash }}\`
+          • *DroidSpaces:* *${{ needs.build-droidspaces.outputs.build_time }}* | *md5:* \`${{ needs.build-droidspaces.outputs.zip_hash }}\`
 
           [Check Release]($RELEASE_URL)"
 
@@ -1024,7 +1242,7 @@ jobs:
 # =========================
   retrigger:
     name: Retrigger Workflow
-    needs: [detect-missing-cache, build-ksu, build-nonksu, build-nomount, build-ksu-susfs]
+    needs: [detect-missing-cache, build-ksu, build-nonksu, build-nomount, build-ksu-susfs, build-droidspaces]
     if: >-
       !cancelled() && !failure() &&
       needs.detect-missing-cache.outputs.all_found == 'false'
