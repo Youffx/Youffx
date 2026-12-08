@@ -1200,7 +1200,10 @@ jobs:
             | KSU SUSFS | ${{ needs.build-ksu-susfs.outputs.build_time }} | `${{ needs.build-ksu-susfs.outputs.zip_hash }}` |
             | DroidSpaces | ${{ needs.build-droidspaces.outputs.build_time }} | `${{ needs.build-droidspaces.outputs.zip_hash }}` |
 
-            **Latest Commit:** `${{ needs.build-ksu.outputs.commit_log }}`
+            **Latest Commits:**
+            - KSU: `${{ needs.build-ksu.outputs.commit_log }}`
+            - KSU SUSFS: `${{ needs.build-ksu-susfs.outputs.commit_log }}`
+            - DroidSpaces: `${{ needs.build-droidspaces.outputs.commit_log }}`
           files: final/*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1235,7 +1238,10 @@ jobs:
           *Date:* \`$BUILD_DATE\`
           *Root Method:* \`BakaSU\`
           *Build Variants:* \`KSU, Non-KSU, KSU NoMount, KSU SUSFS, DroidSpaces\`
-          *Latest Commit:* \`${{ needs.build-ksu.outputs.commit_log }}\`
+          *Latest Commits:*
+          • *KSU:* \`${{ needs.build-ksu.outputs.commit_log }}\`
+          • *KSU SUSFS:* \`${{ needs.build-ksu-susfs.outputs.commit_log }}\`
+          • *DroidSpaces:* \`${{ needs.build-droidspaces.outputs.commit_log }}\`
           *Build Statistics:*
           • *KSU:* *${{ needs.build-ksu.outputs.build_time }}* | *md5:* \`${{ needs.build-ksu.outputs.zip_hash }}\`
           • *Non-KSU:* *${{ needs.build-nonksu.outputs.build_time }}* | *md5:* \`${{ needs.build-nonksu.outputs.zip_hash }}\`
