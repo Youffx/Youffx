@@ -3,6 +3,14 @@ name: Lineage CI Release
 on:
   workflow_dispatch:
     inputs:
+      device:
+        description: "Target kernel device"
+        required: false
+        type: choice
+        default: rosemary
+        options:
+          - rosemary
+          - ginkgo
       pre_release:
         description: "Mark as pre-release"
         required: false
@@ -24,6 +32,8 @@ concurrency:
 
 env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CONFIG_FILE: "${{ github.event.inputs.device == 'ginkgo' && 'configs/ginkgo.json' || 'configs/bakasu.json' }}"
+  DEVICE: ${{ github.event.inputs.device }}
 
 jobs:
 
@@ -45,6 +55,7 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          DEVICE: ${{ github.event.inputs.device }}
         run: |
           check_cache() {
             local key=$1
@@ -52,17 +63,22 @@ jobs:
             count=$(gh api "repos/${{ github.repository }}/actions/caches?key=${restore_key}" --jq '.total_count' 2>/dev/null || echo "0")
             if [ "$count" != "0" ]; then echo "found"; else echo "missing"; fi
           }
-          KSU=$(check_cache ccache-ksu)
-          NONKSU=$(check_cache ccache-nonksu)
-          NOMOUNT=$(check_cache ccache-nomount)
-          KSU_SUSFS=$(check_cache ccache-ksu-susfs)
-          DROIDSPACES=$(check_cache ccache-droidspaces)
+          PREFIX="ccache-$DEVICE"
+          KSU=$(check_cache "$PREFIX-ksu")
+          NONKSU=$(check_cache "$PREFIX-nonksu")
+          NOMOUNT=$(check_cache "$PREFIX-nomount")
+          KSU_SUSFS=$(check_cache "$PREFIX-ksu-susfs")
+          if [ "$DEVICE" = "ginkgo" ]; then
+            DROIDSPACES="skipped"
+          else
+            DROIDSPACES=$(check_cache "$PREFIX-droidspaces")
+          fi
           echo "ksu=$KSU" >> $GITHUB_OUTPUT
           echo "nonksu=$NONKSU" >> $GITHUB_OUTPUT
           echo "nomount=$NOMOUNT" >> $GITHUB_OUTPUT
           echo "ksu-susfs=$KSU_SUSFS" >> $GITHUB_OUTPUT
           echo "droidspaces=$DROIDSPACES" >> $GITHUB_OUTPUT
-          if [ "$KSU" = "found" ] && [ "$NONKSU" = "found" ] && [ "$NOMOUNT" = "found" ] && [ "$KSU_SUSFS" = "found" ] && [ "$DROIDSPACES" = "found" ]; then
+          if [ "$KSU" = "found" ] && [ "$NONKSU" = "found" ] && [ "$NOMOUNT" = "found" ] && [ "$KSU_SUSFS" = "found" ] && { [ "$DEVICE" = "ginkgo" ] || [ "$DROIDSPACES" = "found" ]; }; then
             echo "all_found=true" >> $GITHUB_OUTPUT
           else
             echo "all_found=false" >> $GITHUB_OUTPUT
@@ -133,7 +149,7 @@ jobs:
       - name: Load Config
         id: cfg
         run: |
-          CONFIG=$(jq -c ".[0]" configs/bakasu.json)
+          CONFIG=$(jq -c ".[0]" "$CONFIG_FILE")
           NAME=$(echo "$CONFIG" | jq -r '.name')
           echo "config=$CONFIG" >> $GITHUB_OUTPUT
           echo "name=$NAME" >> $GITHUB_OUTPUT
@@ -204,6 +220,7 @@ jobs:
           BUILD_START=$(date +%s)
 
           DEFCONFIG=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '."ksu-defconfig"')
+          FRAGMENTS=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '."ksu-fragments" // empty')
 
           export ARCH=arm64
           export SUBARCH=arm64
@@ -222,6 +239,9 @@ jobs:
           cd kernel
 
           make O=out $DEFCONFIG
+          if [ -n "$FRAGMENTS" ]; then
+            make O=out $FRAGMENTS
+          fi
           make O=out olddefconfig
 
           make -j$(nproc --all) O=out \
@@ -346,7 +366,7 @@ jobs:
       - name: Load Config
         id: cfg
         run: |
-          CONFIG=$(jq -c ".[0]" configs/bakasu.json)
+          CONFIG=$(jq -c ".[0]" "$CONFIG_FILE")
           NAME=$(echo "$CONFIG" | jq -r '.name')
           echo "config=$CONFIG" >> $GITHUB_OUTPUT
           echo "name=$NAME" >> $GITHUB_OUTPUT
@@ -407,6 +427,7 @@ jobs:
           BUILD_START=$(date +%s)
 
           DEFCONFIG=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '."nonksu-defconfig"')
+          FRAGMENTS=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '."nonksu-fragments" // empty')
 
           export ARCH=arm64
           export SUBARCH=arm64
@@ -425,6 +446,9 @@ jobs:
           cd kernel
 
           make O=out $DEFCONFIG
+          if [ -n "$FRAGMENTS" ]; then
+            make O=out $FRAGMENTS
+          fi
           make O=out olddefconfig
 
           make -j$(nproc --all) O=out \
@@ -548,7 +572,7 @@ jobs:
       - name: Load Config
         id: cfg
         run: |
-          CONFIG=$(jq -c ".[0]" configs/bakasu.json)
+          CONFIG=$(jq -c ".[0]" "$CONFIG_FILE")
           NAME=$(echo "$CONFIG" | jq -r '.name')
           echo "config=$CONFIG" >> $GITHUB_OUTPUT
           echo "name=$NAME" >> $GITHUB_OUTPUT
@@ -625,6 +649,7 @@ jobs:
           BUILD_START=$(date +%s)
 
           DEFCONFIG=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '."ksu-defconfig"')
+          FRAGMENTS=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '."ksu-fragments" // empty')
 
           export ARCH=arm64
           export SUBARCH=arm64
@@ -642,6 +667,9 @@ jobs:
 
           cd kernel
           make O=out $DEFCONFIG
+          if [ -n "$FRAGMENTS" ]; then
+            make O=out $FRAGMENTS
+          fi
 
           echo "CONFIG_NOMOUNT=y" >> out/.config
 
@@ -778,7 +806,7 @@ jobs:
       - name: Load Config
         id: cfg
         run: |
-          CONFIG=$(jq -c ".[1]" configs/bakasu.json)
+          CONFIG=$(jq -c ".[1]" "$CONFIG_FILE")
           NAME=$(echo "$CONFIG" | jq -r '.name')
           echo "config=$CONFIG" >> $GITHUB_OUTPUT
           echo "name=$NAME" >> $GITHUB_OUTPUT
@@ -849,6 +877,7 @@ jobs:
           BUILD_START=$(date +%s)
 
           DEFCONFIG=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '."ksu-defconfig"')
+          FRAGMENTS=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '."ksu-fragments" // empty')
 
           export ARCH=arm64
           export SUBARCH=arm64
@@ -867,6 +896,9 @@ jobs:
           cd kernel
 
           make O=out $DEFCONFIG
+          if [ -n "$FRAGMENTS" ]; then
+            make O=out $FRAGMENTS
+          fi
           make O=out olddefconfig
 
           make -j$(nproc --all) O=out \
@@ -938,8 +970,9 @@ jobs:
     name: Build DroidSpaces
     needs: detect-missing-cache
     if: >-
-      needs.detect-missing-cache.outputs.all_found == 'true' ||
-      needs.detect-missing-cache.outputs.droidspaces == 'missing'
+      github.event.inputs.device == 'rosemary' &&
+      (needs.detect-missing-cache.outputs.all_found == 'true' ||
+      needs.detect-missing-cache.outputs.droidspaces == 'missing')
     runs-on: ubuntu-latest
     outputs:
       kern_ver: ${{ steps.kinfo.outputs.version }}
@@ -996,7 +1029,7 @@ jobs:
       - name: Load Config
         id: cfg
         run: |
-          CONFIG=$(jq -c ".[3]" configs/bakasu.json)
+          CONFIG=$(jq -c ".[3]" "$CONFIG_FILE")
           NAME=$(echo "$CONFIG" | jq -r '.name')
           echo "config=$CONFIG" >> $GITHUB_OUTPUT
           echo "name=$NAME" >> $GITHUB_OUTPUT
@@ -1067,6 +1100,7 @@ jobs:
           BUILD_START=$(date +%s)
 
           DEFCONFIG=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '."ksu-defconfig"')
+          FRAGMENTS=$(echo '${{ steps.cfg.outputs.config }}' | jq -r '."ksu-fragments" // empty')
 
           export ARCH=arm64
           export SUBARCH=arm64
@@ -1085,6 +1119,9 @@ jobs:
           cd kernel
 
           make O=out $DEFCONFIG
+          if [ -n "$FRAGMENTS" ]; then
+            make O=out $FRAGMENTS
+          fi
           make O=out olddefconfig
 
           make -j$(nproc --all) O=out \
@@ -1158,7 +1195,11 @@ jobs:
     if: >-
       always() &&
       needs.detect-missing-cache.outputs.all_found == 'true' &&
-      needs.build-ksu.result == 'success'
+      needs.build-ksu.result == 'success' &&
+      needs.build-nonksu.result == 'success' &&
+      needs.build-nomount.result == 'success' &&
+      needs.build-ksu-susfs.result == 'success' &&
+      (github.event.inputs.device != 'rosemary' || needs.build-droidspaces.result == 'success')
     runs-on: ubuntu-latest
 
     steps:
@@ -1211,6 +1252,7 @@ jobs:
             ### Dominance Kernel Release${{ github.event.inputs.pre_release == 'true' && ' (Pre-Release)' || '' }}
 
             **Build Details:**
+            - Device: `${{ github.event.inputs.device }}`
             - Kernel Version: `${{ needs.build-ksu.outputs.kern_ver }}`
             - Compiler: `${{ needs.build-ksu.outputs.compiler_ver }}`
             - Root Method: `BakaSU`
@@ -1225,7 +1267,7 @@ jobs:
             | Non-KSU | ${{ needs.build-nonksu.outputs.build_time }} | `${{ needs.build-nonksu.outputs.zip_hash }}` |
             | KSU NoMount | ${{ needs.build-nomount.outputs.build_time }} | `${{ needs.build-nomount.outputs.zip_hash }}` |
             | KSU SUSFS | ${{ needs.build-ksu-susfs.outputs.build_time }} | `${{ needs.build-ksu-susfs.outputs.zip_hash }}` |
-            | DroidSpaces | ${{ needs.build-droidspaces.outputs.build_time }} | `${{ needs.build-droidspaces.outputs.zip_hash }}` |
+            ${{ github.event.inputs.device == 'rosemary' && format('| DroidSpaces | {0} | `{1}` |', needs.build-droidspaces.outputs.build_time, needs.build-droidspaces.outputs.zip_hash) || '' }}
 
             **Latest Commit:** `${{ steps.latest.outputs.commit }}`
           files: final/*.zip
@@ -1249,6 +1291,13 @@ jobs:
           BUILD_DATE=$(date +"%a %b %d %H:%M:%S %Z %Y")
           RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/Release-${{ github.run_id }}"
 
+          VARIANTS="KSU, Non-KSU, KSU NoMount, KSU SUSFS"
+          DS_LINE=""
+          if [ "$DEVICE" = "rosemary" ]; then
+            VARIANTS="$VARIANTS, DroidSpaces"
+            DS_LINE="• *DroidSpaces:* *${{ needs.build-droidspaces.outputs.build_time }}* | *md5:* \`${{ needs.build-droidspaces.outputs.zip_hash }}\`"
+          fi
+
           if [ "${{ needs.build-ksu.result }}" == "success" ]; then
             STATUS="✅ Success"
           else
@@ -1261,14 +1310,14 @@ jobs:
           *Compiler:* \`${{ needs.build-ksu.outputs.compiler_ver }}\`
           *Date:* \`$BUILD_DATE\`
           *Root Method:* \`BakaSU\`
-          *Build Variants:* \`KSU, Non-KSU, KSU NoMount, KSU SUSFS, DroidSpaces\`
+          *Build Variants:* \`$VARIANTS\`
           *Latest Commit:* \`${{ steps.latest.outputs.commit }}\`
           *Build Statistics:*
           • *KSU:* *${{ needs.build-ksu.outputs.build_time }}* | *md5:* \`${{ needs.build-ksu.outputs.zip_hash }}\`
           • *Non-KSU:* *${{ needs.build-nonksu.outputs.build_time }}* | *md5:* \`${{ needs.build-nonksu.outputs.zip_hash }}\`
           • *KSU NoMount:* *${{ needs.build-nomount.outputs.build_time }}* | *md5:* \`${{ needs.build-nomount.outputs.zip_hash }}\`
           • *KSU SUSFS:* *${{ needs.build-ksu-susfs.outputs.build_time }}* | *md5:* \`${{ needs.build-ksu-susfs.outputs.zip_hash }}\`
-          • *DroidSpaces:* *${{ needs.build-droidspaces.outputs.build_time }}* | *md5:* \`${{ needs.build-droidspaces.outputs.zip_hash }}\`
+          $DS_LINE
 
           [Check Release]($RELEASE_URL)"
 
@@ -1292,4 +1341,4 @@ jobs:
             -H "Authorization: Bearer ${{ secrets.ACTION_TOKEN }}" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             https://api.github.com/repos/${{ github.repository }}/actions/workflows/run.yml/dispatches \
-            -d '{"ref":"master","inputs":{"pre_release":"${{ github.event.inputs.pre_release }}","bakasu_ref":"${{ github.event.inputs.bakasu_ref }}"}}'
+            -d '{"ref":"master","inputs":{"device":"${{ github.event.inputs.device }}","pre_release":"${{ github.event.inputs.pre_release }}","bakasu_ref":"${{ github.event.inputs.bakasu_ref }}"}}'
