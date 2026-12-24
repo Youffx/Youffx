@@ -271,9 +271,15 @@ jobs:
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
-          cp "$IMAGE" .github/Flash/kernels/
 
-          cd .github/Flash/
+          FLASH_DIR=.github/Flash
+          if [ "$DEVICE" = "ginkgo" ]; then
+            FLASH_DIR=.github/Flash-ginkgo
+          fi
+
+          cp "$IMAGE" "$FLASH_DIR/kernels/"
+
+          cd "$FLASH_DIR/"
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
@@ -477,9 +483,15 @@ jobs:
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
-          cp "$IMAGE" .github/Flash/kernels/
 
-          cd .github/Flash/
+          FLASH_DIR=.github/Flash
+          if [ "$DEVICE" = "ginkgo" ]; then
+            FLASH_DIR=.github/Flash-ginkgo
+          fi
+
+          cp "$IMAGE" "$FLASH_DIR/kernels/"
+
+          cd "$FLASH_DIR/"
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
@@ -706,9 +718,15 @@ jobs:
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
-          cp "$IMAGE" .github/Flash/kernels/
 
-          cd .github/Flash/
+          FLASH_DIR=.github/Flash
+          if [ "$DEVICE" = "ginkgo" ]; then
+            FLASH_DIR=.github/Flash-ginkgo
+          fi
+
+          cp "$IMAGE" "$FLASH_DIR/kernels/"
+
+          cd "$FLASH_DIR/"
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
@@ -928,9 +946,15 @@ jobs:
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
-          cp "$IMAGE" .github/Flash/kernels/
 
-          cd .github/Flash/
+          FLASH_DIR=.github/Flash
+          if [ "$DEVICE" = "ginkgo" ]; then
+            FLASH_DIR=.github/Flash-ginkgo
+          fi
+
+          cp "$IMAGE" "$FLASH_DIR/kernels/"
+
+          cd "$FLASH_DIR/"
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
