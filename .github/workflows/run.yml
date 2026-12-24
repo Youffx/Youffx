@@ -32,14 +32,12 @@ concurrency:
 
 env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache
-  CONFIG_FILE: "${{ github.event.inputs.device == 'ginkgo' && 'configs/ginkgo.json' || 'configs/bakasu.json' }}"
-  DEVICE: ${{ github.event.inputs.device }}
+  CONFIG_FILE: "${{ (github.event.inputs.device || 'rosemary') == 'ginkgo' && 'configs/ginkgo.json' || 'configs/bakasu.json' }}"
+  DEVICE: ${{ github.event.inputs.device || 'rosemary' }}
+  KERNEL_NAME: "${{ (github.event.inputs.device || 'rosemary') == 'ginkgo' && 'Lockdown' || 'Dominance' }}"
 
 jobs:
 
-# =========================
-# DETECT MISSING CACHE
-# =========================
   detect-missing-cache:
     name: Detect Missing Cache
     runs-on: ubuntu-latest
@@ -55,7 +53,7 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
-          DEVICE: ${{ github.event.inputs.device }}
+          DEVICE: ${{ github.event.inputs.device || 'rosemary' }}
         run: |
           check_cache() {
             local key=$1
@@ -84,9 +82,6 @@ jobs:
             echo "all_found=false" >> $GITHUB_OUTPUT
           fi
 
-# =========================
-# BUILD KSU
-# =========================
   build-ksu:
     name: Build KSU
     needs: detect-missing-cache
@@ -135,9 +130,9 @@ jobs:
         uses: actions/cache@v5
         with:
           path: .ccache
-          key: ccache-ksu-${{ runner.os }}-${{ github.run_id }}
+          key: ccache-${{ env.DEVICE }}-ksu-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            ccache-ksu-${{ runner.os }}-
+            ccache-${{ env.DEVICE }}-ksu-${{ runner.os }}-
 
       - name: Cache Clang 20
         id: cache-llvm
@@ -267,19 +262,13 @@ jobs:
         run: |
           DATE=$(TZ='Asia/Jakarta' date +"%Y%m%d-%H%M")
           KSU_NAME="BakaSU"
-          ZIP_NAME="Dominance-${KSU_NAME}-${DATE}"
+          ZIP_NAME="${KERNEL_NAME}-${KSU_NAME}-${DATE}"
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
+          cp "$IMAGE" .github/Flash/kernels/
 
-          FLASH_DIR=.github/Flash
-          if [ "$DEVICE" = "ginkgo" ]; then
-            FLASH_DIR=.github/Flash-ginkgo
-          fi
-
-          cp "$IMAGE" "$FLASH_DIR/kernels/"
-
-          cd "$FLASH_DIR/"
+          cd .github/Flash/
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
@@ -312,9 +301,6 @@ jobs:
           echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
-# =========================
-# BUILD NONKSU
-# =========================
   build-nonksu:
     name: Build NONKSU
     needs: detect-missing-cache
@@ -358,9 +344,9 @@ jobs:
         uses: actions/cache@v5
         with:
           path: .ccache
-          key: ccache-nonksu-${{ runner.os }}-${{ github.run_id }}
+          key: ccache-${{ env.DEVICE }}-nonksu-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            ccache-nonksu-${{ runner.os }}-
+            ccache-${{ env.DEVICE }}-nonksu-${{ runner.os }}-
 
       - name: Cache Clang 20
         id: cache-llvm
@@ -479,19 +465,13 @@ jobs:
       - name: Package Flashable Zip (NONKSU)
         run: |
           DATE=$(TZ='Asia/Jakarta' date +"%Y%m%d-%H%M")
-          ZIP_NAME="Dominance-NONKSU-${DATE}"
+          ZIP_NAME="${KERNEL_NAME}-NONKSU-${DATE}"
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
+          cp "$IMAGE" .github/Flash/kernels/
 
-          FLASH_DIR=.github/Flash
-          if [ "$DEVICE" = "ginkgo" ]; then
-            FLASH_DIR=.github/Flash-ginkgo
-          fi
-
-          cp "$IMAGE" "$FLASH_DIR/kernels/"
-
-          cd "$FLASH_DIR/"
+          cd .github/Flash/
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
@@ -524,9 +504,6 @@ jobs:
           echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
-# =========================
-# BUILD KSU NOMOUNT
-# =========================
   build-nomount:
     name: Build KSU NoMount
     needs: detect-missing-cache
@@ -570,9 +547,9 @@ jobs:
         uses: actions/cache@v5
         with:
           path: .ccache
-          key: ccache-nomount-${{ runner.os }}-${{ github.run_id }}
+          key: ccache-${{ env.DEVICE }}-nomount-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            ccache-nomount-${{ runner.os }}-
+            ccache-${{ env.DEVICE }}-nomount-${{ runner.os }}-
 
       - name: Cache Clang 20
         id: cache-llvm
@@ -714,19 +691,13 @@ jobs:
         run: |
           DATE=$(TZ='Asia/Jakarta' date +"%Y%m%d-%H%M")
           KSU_NAME="BakaSU"
-          ZIP_NAME="Dominance-${KSU_NAME}-NoMount-${DATE}"
+          ZIP_NAME="${KERNEL_NAME}-${KSU_NAME}-NoMount-${DATE}"
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
+          cp "$IMAGE" .github/Flash/kernels/
 
-          FLASH_DIR=.github/Flash
-          if [ "$DEVICE" = "ginkgo" ]; then
-            FLASH_DIR=.github/Flash-ginkgo
-          fi
-
-          cp "$IMAGE" "$FLASH_DIR/kernels/"
-
-          cd "$FLASH_DIR/"
+          cd .github/Flash/
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
@@ -759,9 +730,6 @@ jobs:
           echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
-# =========================
-# BUILD KSU SUSFS
-# =========================
   build-ksu-susfs:
     name: Build KSU SUSFS
     needs: detect-missing-cache
@@ -810,9 +778,9 @@ jobs:
         uses: actions/cache@v5
         with:
           path: .ccache
-          key: ccache-ksu-susfs-${{ runner.os }}-${{ github.run_id }}
+          key: ccache-${{ env.DEVICE }}-ksu-susfs-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            ccache-ksu-susfs-${{ runner.os }}-
+            ccache-${{ env.DEVICE }}-ksu-susfs-${{ runner.os }}-
 
       - name: Cache Clang 20
         id: cache-llvm
@@ -942,19 +910,13 @@ jobs:
         run: |
           DATE=$(TZ='Asia/Jakarta' date +"%Y%m%d-%H%M")
           KSU_NAME="BakaSU"
-          ZIP_NAME="Dominance-${KSU_NAME}-SUSFS-${DATE}"
+          ZIP_NAME="${KERNEL_NAME}-${KSU_NAME}-SUSFS-${DATE}"
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
+          cp "$IMAGE" .github/Flash/kernels/
 
-          FLASH_DIR=.github/Flash
-          if [ "$DEVICE" = "ginkgo" ]; then
-            FLASH_DIR=.github/Flash-ginkgo
-          fi
-
-          cp "$IMAGE" "$FLASH_DIR/kernels/"
-
-          cd "$FLASH_DIR/"
+          cd .github/Flash/
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
@@ -987,14 +949,11 @@ jobs:
           echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
-# =========================
-# BUILD DROIDSPACES
-# =========================
   build-droidspaces:
     name: Build DroidSpaces
     needs: detect-missing-cache
     if: >-
-      github.event.inputs.device == 'rosemary' &&
+      (github.event.inputs.device || 'rosemary') == 'rosemary' &&
       (needs.detect-missing-cache.outputs.all_found == 'true' ||
       needs.detect-missing-cache.outputs.droidspaces == 'missing')
     runs-on: ubuntu-latest
@@ -1039,9 +998,9 @@ jobs:
         uses: actions/cache@v5
         with:
           path: .ccache
-          key: ccache-droidspaces-${{ runner.os }}-${{ github.run_id }}
+          key: ccache-${{ env.DEVICE }}-droidspaces-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            ccache-droidspaces-${{ runner.os }}-
+            ccache-${{ env.DEVICE }}-droidspaces-${{ runner.os }}-
 
       - name: Cache Clang 20
         id: cache-llvm
@@ -1171,7 +1130,7 @@ jobs:
         run: |
           DATE=$(TZ='Asia/Jakarta' date +"%Y%m%d-%H%M")
           KSU_NAME="BakaSU"
-          ZIP_NAME="Dominance-${KSU_NAME}-DroidSpaces-${DATE}"
+          ZIP_NAME="${KERNEL_NAME}-${KSU_NAME}-DroidSpaces-${DATE}"
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
@@ -1210,9 +1169,6 @@ jobs:
           echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
-# =========================
-# RELEASE
-# =========================
   release:
     name: Release
     needs: [detect-missing-cache, build-ksu, build-nonksu, build-nomount, build-ksu-susfs, build-droidspaces]
@@ -1223,7 +1179,7 @@ jobs:
       needs.build-nonksu.result == 'success' &&
       needs.build-nomount.result == 'success' &&
       needs.build-ksu-susfs.result == 'success' &&
-      (github.event.inputs.device != 'rosemary' || needs.build-droidspaces.result == 'success')
+      ((github.event.inputs.device || 'rosemary') != 'rosemary' || needs.build-droidspaces.result == 'success')
     runs-on: ubuntu-latest
 
     steps:
@@ -1273,16 +1229,16 @@ jobs:
           name: Kernel Release${{ github.event.inputs.pre_release == 'true' && ' (Pre-Release)' || '' }}
           prerelease: ${{ github.event.inputs.pre_release == 'true' }}
           body: |
-            ### Dominance Kernel Release${{ github.event.inputs.pre_release == 'true' && ' (Pre-Release)' || '' }}
+            ### ${{ env.KERNEL_NAME }} Kernel Release${{ github.event.inputs.pre_release == 'true' && ' (Pre-Release)' || '' }}
 
             **Build Details:**
-            - Device: `${{ github.event.inputs.device }}`
+            - Device: `${{ env.DEVICE }}`
             - Kernel Version: `${{ needs.build-ksu.outputs.kern_ver }}`
             - Compiler: `${{ needs.build-ksu.outputs.compiler_ver }}`
             - Root Method: `BakaSU`
             - Support EROFS
             - Support both AOSP & NON-AOSP
-            - Sync with latest Dominance kernel source
+            - Sync with latest ${{ env.KERNEL_NAME }} kernel source
 
             **Build Statistics:**
             | Variant | Build Time | MD5 Hash |
@@ -1291,7 +1247,7 @@ jobs:
             | Non-KSU | ${{ needs.build-nonksu.outputs.build_time }} | `${{ needs.build-nonksu.outputs.zip_hash }}` |
             | KSU NoMount | ${{ needs.build-nomount.outputs.build_time }} | `${{ needs.build-nomount.outputs.zip_hash }}` |
             | KSU SUSFS | ${{ needs.build-ksu-susfs.outputs.build_time }} | `${{ needs.build-ksu-susfs.outputs.zip_hash }}` |
-            ${{ github.event.inputs.device == 'rosemary' && format('| DroidSpaces | {0} | `{1}` |', needs.build-droidspaces.outputs.build_time, needs.build-droidspaces.outputs.zip_hash) || '' }}
+            ${{ env.DEVICE == 'rosemary' && format('| DroidSpaces | {0} | `{1}` |', needs.build-droidspaces.outputs.build_time, needs.build-droidspaces.outputs.zip_hash) || '' }}
 
             **Latest Commit:** `${{ steps.latest.outputs.commit }}`
           files: final/*.zip
@@ -1328,7 +1284,7 @@ jobs:
             STATUS="❌ Failed"
           fi
 
-          MESSAGE="*Dominance CI Release*
+          MESSAGE="*${KERNEL_NAME} CI Release*
           *Status:* $STATUS
           *Kernel Version:* \`${{ needs.build-ksu.outputs.kern_ver }}\`
           *Compiler:* \`${{ needs.build-ksu.outputs.compiler_ver }}\`
@@ -1347,9 +1303,6 @@ jobs:
 
           tg "$MESSAGE"
 
-# =========================
-# RETRIGGER (cache prime)
-# =========================
   retrigger:
     name: Retrigger Workflow
     needs: [detect-missing-cache, build-ksu, build-nonksu, build-nomount, build-ksu-susfs, build-droidspaces]
@@ -1365,4 +1318,4 @@ jobs:
             -H "Authorization: Bearer ${{ secrets.ACTION_TOKEN }}" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             https://api.github.com/repos/${{ github.repository }}/actions/workflows/run.yml/dispatches \
-            -d '{"ref":"master","inputs":{"device":"${{ github.event.inputs.device }}","pre_release":"${{ github.event.inputs.pre_release }}","bakasu_ref":"${{ github.event.inputs.bakasu_ref }}"}}'
+            -d '{"ref":"master","inputs":{"device":"${{ env.DEVICE }}","pre_release":"${{ github.event.inputs.pre_release }}","bakasu_ref":"${{ github.event.inputs.bakasu_ref }}"}}'
