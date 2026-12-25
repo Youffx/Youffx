@@ -27,7 +27,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.inputs.device || 'rosemary' }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -307,9 +307,16 @@ jobs:
         id: kinfo
         run: |
           cd kernel
+          export ARCH=arm64
+          export SUBARCH=arm64
           echo "commit=$(git log -1 --format='%h %s')" >> $GITHUB_OUTPUT
           echo "commit_ts=$(git log -1 --format='%ct')" >> $GITHUB_OUTPUT
-          echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
+          if [ "$DEVICE" = "ginkgo" ]; then
+            VERSION=$(make -s O=out kernelrelease 2>/dev/null || make -s kernelversion)
+          else
+            VERSION=$(make -s kernelversion)
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
   build-nonksu:
@@ -510,9 +517,16 @@ jobs:
         id: kinfo
         run: |
           cd kernel
+          export ARCH=arm64
+          export SUBARCH=arm64
           echo "commit=$(git log -1 --format='%h %s')" >> $GITHUB_OUTPUT
           echo "commit_ts=$(git log -1 --format='%ct')" >> $GITHUB_OUTPUT
-          echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
+          if [ "$DEVICE" = "ginkgo" ]; then
+            VERSION=$(make -s O=out kernelrelease 2>/dev/null || make -s kernelversion)
+          else
+            VERSION=$(make -s kernelversion)
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
   build-nomount:
@@ -736,9 +750,16 @@ jobs:
         id: kinfo
         run: |
           cd kernel
+          export ARCH=arm64
+          export SUBARCH=arm64
           echo "commit=$(git log -1 --format='%h %s')" >> $GITHUB_OUTPUT
           echo "commit_ts=$(git log -1 --format='%ct')" >> $GITHUB_OUTPUT
-          echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
+          if [ "$DEVICE" = "ginkgo" ]; then
+            VERSION=$(make -s O=out kernelrelease 2>/dev/null || make -s kernelversion)
+          else
+            VERSION=$(make -s kernelversion)
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
   build-ksu-susfs:
@@ -955,9 +976,16 @@ jobs:
         id: kinfo
         run: |
           cd kernel
+          export ARCH=arm64
+          export SUBARCH=arm64
           echo "commit=$(git log -1 --format='%h %s')" >> $GITHUB_OUTPUT
           echo "commit_ts=$(git log -1 --format='%ct')" >> $GITHUB_OUTPUT
-          echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
+          if [ "$DEVICE" = "ginkgo" ]; then
+            VERSION=$(make -s O=out kernelrelease 2>/dev/null || make -s kernelversion)
+          else
+            VERSION=$(make -s kernelversion)
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
   build-droidspaces:
@@ -1145,9 +1173,9 @@ jobs:
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
-          cp "$IMAGE" .github/Flash/kernels/
+          cp "$IMAGE" "${FLASH_DIR}/kernels/"
 
-          cd .github/Flash/
+          cd "${FLASH_DIR}/"
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
@@ -1175,9 +1203,16 @@ jobs:
         id: kinfo
         run: |
           cd kernel
+          export ARCH=arm64
+          export SUBARCH=arm64
           echo "commit=$(git log -1 --format='%h %s')" >> $GITHUB_OUTPUT
           echo "commit_ts=$(git log -1 --format='%ct')" >> $GITHUB_OUTPUT
-          echo "version=$(make kernelversion)" >> $GITHUB_OUTPUT
+          if [ "$DEVICE" = "ginkgo" ]; then
+            VERSION=$(make -s O=out kernelrelease 2>/dev/null || make -s kernelversion)
+          else
+            VERSION=$(make -s kernelversion)
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "compiler=$($GITHUB_WORKSPACE/llvm/bin/clang --version | head -n 1 | cut -d'(' -f1)" >> $GITHUB_OUTPUT
 
   release:
