@@ -213,10 +213,27 @@ jobs:
       - name: Apply Root Method BakaSU
         run: |
           cd kernel
+          URL="https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh"
+          SCRIPT="/tmp/bakasu-setup.sh"
+          ok=0
+          for i in 1 2 3 4 5; do
+            echo "Downloading BakaSU setup script (attempt $i/5)..."
+            if curl -fsSL --connect-timeout 30 --max-time 120 --retry 3 --retry-all-errors --retry-delay 5 -o "$SCRIPT" "$URL" && [ -s "$SCRIPT" ] && bash -n "$SCRIPT"; then
+              ok=1
+              break
+            fi
+            echo "Download failed or invalid, retrying in 10s..."
+            rm -f "$SCRIPT"
+            sleep 10
+          done
+          if [ "$ok" != "1" ]; then
+            echo "Failed to download a valid BakaSU setup script after 5 attempts"
+            exit 1
+          fi
           if [ -z "${{ github.event.inputs.bakasu_ref }}" ]; then
-            curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash
+            bash "$SCRIPT"
           else
-            curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s "${{ github.event.inputs.bakasu_ref }}"
+            bash "$SCRIPT" "${{ github.event.inputs.bakasu_ref }}"
           fi
           cd ..
 
@@ -606,7 +623,24 @@ jobs:
       - name: Clone NoMount
         run: |
           cd kernel
-          curl -LSs https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/master/kernel/setup.sh | bash -s master
+          URL="https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/master/kernel/setup.sh"
+          SCRIPT="/tmp/nomount-setup.sh"
+          ok=0
+          for i in 1 2 3 4 5; do
+            echo "Downloading NoMount setup script (attempt $i/5)..."
+            if curl -fsSL --connect-timeout 30 --max-time 120 --retry 3 --retry-all-errors --retry-delay 5 -o "$SCRIPT" "$URL" && [ -s "$SCRIPT" ] && bash -n "$SCRIPT"; then
+              ok=1
+              break
+            fi
+            echo "Download failed or invalid, retrying in 10s..."
+            rm -f "$SCRIPT"
+            sleep 10
+          done
+          if [ "$ok" != "1" ]; then
+            echo "Failed to download a valid NoMount setup script after 5 attempts"
+            exit 1
+          fi
+          bash "$SCRIPT" master
           cd ..
 
       - name: Setup Clang 20
@@ -650,10 +684,27 @@ jobs:
       - name: Apply Root Method BakaSU
         run: |
           cd kernel
+          URL="https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh"
+          SCRIPT="/tmp/bakasu-setup.sh"
+          ok=0
+          for i in 1 2 3 4 5; do
+            echo "Downloading BakaSU setup script (attempt $i/5)..."
+            if curl -fsSL --connect-timeout 30 --max-time 120 --retry 3 --retry-all-errors --retry-delay 5 -o "$SCRIPT" "$URL" && [ -s "$SCRIPT" ] && bash -n "$SCRIPT"; then
+              ok=1
+              break
+            fi
+            echo "Download failed or invalid, retrying in 10s..."
+            rm -f "$SCRIPT"
+            sleep 10
+          done
+          if [ "$ok" != "1" ]; then
+            echo "Failed to download a valid BakaSU setup script after 5 attempts"
+            exit 1
+          fi
           if [ -z "${{ github.event.inputs.bakasu_ref }}" ]; then
-            curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash
+            bash "$SCRIPT"
           else
-            curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s "${{ github.event.inputs.bakasu_ref }}"
+            bash "$SCRIPT" "${{ github.event.inputs.bakasu_ref }}"
           fi
           cd ..
 
@@ -882,10 +933,27 @@ jobs:
       - name: Apply Root Method BakaSU
         run: |
           cd kernel
+          URL="https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh"
+          SCRIPT="/tmp/bakasu-setup.sh"
+          ok=0
+          for i in 1 2 3 4 5; do
+            echo "Downloading BakaSU setup script (attempt $i/5)..."
+            if curl -fsSL --connect-timeout 30 --max-time 120 --retry 3 --retry-all-errors --retry-delay 5 -o "$SCRIPT" "$URL" && [ -s "$SCRIPT" ] && bash -n "$SCRIPT"; then
+              ok=1
+              break
+            fi
+            echo "Download failed or invalid, retrying in 10s..."
+            rm -f "$SCRIPT"
+            sleep 10
+          done
+          if [ "$ok" != "1" ]; then
+            echo "Failed to download a valid BakaSU setup script after 5 attempts"
+            exit 1
+          fi
           if [ -z "${{ github.event.inputs.bakasu_ref }}" ]; then
-            curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash
+            bash "$SCRIPT"
           else
-            curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s "${{ github.event.inputs.bakasu_ref }}"
+            bash "$SCRIPT" "${{ github.event.inputs.bakasu_ref }}"
           fi
           cd ..
 
@@ -1109,10 +1177,27 @@ jobs:
       - name: Apply Root Method BakaSU
         run: |
           cd kernel
+          URL="https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh"
+          SCRIPT="/tmp/bakasu-setup.sh"
+          ok=0
+          for i in 1 2 3 4 5; do
+            echo "Downloading BakaSU setup script (attempt $i/5)..."
+            if curl -fsSL --connect-timeout 30 --max-time 120 --retry 3 --retry-all-errors --retry-delay 5 -o "$SCRIPT" "$URL" && [ -s "$SCRIPT" ] && bash -n "$SCRIPT"; then
+              ok=1
+              break
+            fi
+            echo "Download failed or invalid, retrying in 10s..."
+            rm -f "$SCRIPT"
+            sleep 10
+          done
+          if [ "$ok" != "1" ]; then
+            echo "Failed to download a valid BakaSU setup script after 5 attempts"
+            exit 1
+          fi
           if [ -z "${{ github.event.inputs.bakasu_ref }}" ]; then
-            curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash
+            bash "$SCRIPT"
           else
-            curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s "${{ github.event.inputs.bakasu_ref }}"
+            bash "$SCRIPT" "${{ github.event.inputs.bakasu_ref }}"
           fi
           cd ..
 
