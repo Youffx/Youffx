@@ -35,6 +35,7 @@ env:
   CONFIG_FILE: "${{ (github.event.inputs.device || 'rosemary') == 'ginkgo' && 'configs/ginkgo.json' || 'configs/bakasu.json' }}"
   DEVICE: ${{ github.event.inputs.device || 'rosemary' }}
   KERNEL_NAME: "${{ (github.event.inputs.device || 'rosemary') == 'ginkgo' && 'Lockdown' || 'Dominance' }}"
+  FLASH_DIR: "${{ (github.event.inputs.device || 'rosemary') == 'ginkgo' && '.github/Flash-ginkgo' || '.github/Flash' }}"
 
 jobs:
 
@@ -276,9 +277,9 @@ jobs:
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
-          cp "$IMAGE" .github/Flash/kernels/
+          cp "$IMAGE" "${FLASH_DIR}/kernels/"
 
-          cd .github/Flash/
+          cd "${FLASH_DIR}/"
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
@@ -479,9 +480,9 @@ jobs:
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
-          cp "$IMAGE" .github/Flash/kernels/
+          cp "$IMAGE" "${FLASH_DIR}/kernels/"
 
-          cd .github/Flash/
+          cd "${FLASH_DIR}/"
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
@@ -705,9 +706,9 @@ jobs:
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
-          cp "$IMAGE" .github/Flash/kernels/
+          cp "$IMAGE" "${FLASH_DIR}/kernels/"
 
-          cd .github/Flash/
+          cd "${FLASH_DIR}/"
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
@@ -924,9 +925,9 @@ jobs:
 
           IMAGE="kernel/out/arch/arm64/boot/Image.gz-dtb"
           mkdir -p output
-          cp "$IMAGE" .github/Flash/kernels/
+          cp "$IMAGE" "${FLASH_DIR}/kernels/"
 
-          cd .github/Flash/
+          cd "${FLASH_DIR}/"
           zip -r "../../output/${ZIP_NAME}.zip" ./*
           cd ../../
 
