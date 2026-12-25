@@ -1,8 +1,9 @@
 ### AnyKernel3 Ramdisk Mod Script
-## LOCKDOWN kernel for Xiaomi Redmi Note 8 (ginkgo)
+## Lockdown Kernel for Xiaomi Redmi Note 8 (ginkgo / willow)
+## Developer: Youffx (@inisahaf) - Telegram
 
 properties() { '
-kernel.string=LOCKDOWN - Ginkgo
+kernel.string=Lockdown Kernel for Xiaomi Redmi Note 8 (ginkgo) by Youffx (@inisahaf)
 do.devicecheck=1
 do.modules=1
 do.systemless=0
@@ -15,6 +16,7 @@ device.name4=
 device.name5=
 supported.versions=
 supported.patchlevels=
+supported.vendorpatchlevels=
 '; }
 
 ## boot shell variables
@@ -26,19 +28,9 @@ PATCH_VBMETA_FLAG=auto;
 # import functions/variables and setup patching
 . tools/ak3-core.sh;
 
-# sm6125/ginkgo stores vendor modules here
-MODULEDIR=/vendor/lib/modules
-
 ## boot install
-mv kernels/Image.gz-dtb Image.gz-dtb;
+if [ -f kernels/Image.gz-dtb ]; then
+  mv -f kernels/Image.gz-dtb Image.gz-dtb;
+fi;
 dump_boot;
 write_boot;
-
-## modules
-if [ "$(file_getprop anykernel.sh do.modules)" == 1 ]; then
-  mkdir -p "$MODULEDIR";
-  if [ -d "$MODDIR" ]; then
-    cp -f $MODDIR/*.ko "$MODULEDIR"/ 2>/dev/null || true;
-    ui_print " - Installed kernel modules to $MODULEDIR";
-  fi;
-fi
