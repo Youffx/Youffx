@@ -55,12 +55,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEVICE: ${{ github.event.inputs.device || 'rosemary' }}
         run: |
+          caches_json=$(gh api --paginate "repos/${{ github.repository }}/actions/caches?per_page=100" 2>/dev/null || echo '{"actions_caches":[]}')
+          cache_keys=$(echo "$caches_json" | jq -r '.actions_caches[]?.key // empty')
+
           check_cache() {
-            local key=$1
-            local restore_key="${key}-${{ runner.os }}-"
-            count=$(gh api "repos/${{ github.repository }}/actions/caches?key=${restore_key}" --jq '.total_count' 2>/dev/null || echo "0")
-            if [ "$count" != "0" ]; then echo "found"; else echo "missing"; fi
+            local prefix="${1}-${{ runner.os }}-"
+            if echo "$cache_keys" | grep -qF "$prefix"; then
+              echo "found"
+            else
+              echo "missing"
+            fi
           }
+
           PREFIX="ccache-$DEVICE"
           KSU=$(check_cache "$PREFIX-ksu")
           NONKSU=$(check_cache "$PREFIX-nonksu")
@@ -71,11 +77,15 @@ jobs:
           else
             DROIDSPACES=$(check_cache "$PREFIX-droidspaces")
           fi
+
+          echo "Device=$DEVICE | KSU=$KSU | NONKSU=$NONKSU | NOMOUNT=$NOMOUNT | KSU_SUSFS=$KSU_SUSFS | DROIDSPACES=$DROIDSPACES"
+
           echo "ksu=$KSU" >> $GITHUB_OUTPUT
           echo "nonksu=$NONKSU" >> $GITHUB_OUTPUT
           echo "nomount=$NOMOUNT" >> $GITHUB_OUTPUT
           echo "ksu-susfs=$KSU_SUSFS" >> $GITHUB_OUTPUT
           echo "droidspaces=$DROIDSPACES" >> $GITHUB_OUTPUT
+
           if [ "$KSU" = "found" ] && [ "$NONKSU" = "found" ] && [ "$NOMOUNT" = "found" ] && [ "$KSU_SUSFS" = "found" ] && { [ "$DEVICE" = "ginkgo" ] || [ "$DROIDSPACES" = "found" ]; }; then
             echo "all_found=true" >> $GITHUB_OUTPUT
           else
