@@ -1,45 +1,44 @@
-name: OpenCode
+name: Agent
 
 on:
   workflow_dispatch:
     inputs:
-      kernel_target:
-        description: "Kernel"
+      rosemary_target:
+        description: "Rosemary"
         required: true
         type: choice
         options:
-          - "genesis-23.2 (4.19)"
-          - "lineage-23.2 (4.19)"
-          - "lineage-ns-23.2 (4.19)"
-          - "custom (rosemary)"
-          - "gki-5.10 (legacy)"
-          - "none (skip)"
-          - "miatoll"
-        default: "none (skip)"
-      kernel_branch:
-        description: "Branch (custom only)"
+          - "genesis"
+          - "vanilla"
+          - "susfs"
+          - "input branch"
+          - "none"
+        default: "none"
+      rosemary_branch:
+        description: "Rosemary Branch"
         required: false
         type: string
         default: ""
-      clone_ksu:
-        description: "KernelSU"
-        required: false
+      ginkgo_target:
+        description: "Ginkgo"
+        required: true
         type: choice
         options:
+          - "vanilla"
+          - "susfs"
+          - "input branch"
           - "none"
-          - "kernelsu (main)"
-          - "kernelsu-next (legacy-susfs)"
         default: "none"
-      clone_infra:
-        description: "Clone Infra-BWX"
+      ginkgo_branch:
+        description: "Ginkgo Branch"
         required: false
-        type: boolean
-        default: false
+        type: string
+        default: ""
       clone_dev:
         description: "Clone dev repo"
         required: false
         type: boolean
-        default: false
+        default: true
       session_timeout:
         description: "Timeout in hours (0 = no limit)"
         required: false
@@ -52,9 +51,9 @@ on:
         options:
           - "opencode"
           - "claude-code"
-        default: "claude-code"
+        default: "opencode"
       ai_provider:
-        description: "AI Provider (claude-code only)"
+        description: "claude agent"
         required: true
         type: choice
         options:
@@ -81,10 +80,10 @@ jobs:
         run: |
           git clone \
             https://x-access-token:${PAT_TOKEN}@github.com/Youffx/Cloud.git \
-            CloudStorage
+            Cloud
 
       - name: Clone kernel (genesis 23.2)
-        if: github.event.inputs.kernel_target == 'genesis-23.2 (4.19)'
+        if: github.event.inputs.rosemary_target == 'genesis'
         env:
           PAT_TOKEN: ${{ secrets.REPO_A_PAT }}
         run: |
@@ -92,17 +91,8 @@ jobs:
             https://x-access-token:${PAT_TOKEN}@github.com/Youffx/kernel_xiaomi_rosemary.git \
             4.19
 
-      - name: Clone kernel (miatoll)
-        if: github.event.inputs.kernel_target == 'miatoll'
-        env:
-          PAT_TOKEN: ${{ secrets.REPO_A_PAT }}
-        run: |
-          git clone --depth=1 \
-            https://x-access-token:${PAT_TOKEN}@github.com/Youffx/kernel_xiaomi_sm6250.git \
-            kernel
-
       - name: Clone kernel (lineage 23.2)
-        if: github.event.inputs.kernel_target == 'lineage-23.2 (4.19)'
+        if: github.event.inputs.rosemary_target == 'vanilla'
         env:
           PAT_TOKEN: ${{ secrets.REPO_A_PAT }}
         run: |
@@ -110,64 +100,60 @@ jobs:
             https://x-access-token:${PAT_TOKEN}@github.com/Youffx/kernel_xiaomi_rosemary.git \
             4.19
 
-      - name: Clone kernel (lineage NS 23.2)
-        if: github.event.inputs.kernel_target == 'lineage-ns-23.2 (4.19)'
+      - name: Clone kernel (lineage susfs 23.2)
+        if: github.event.inputs.rosemary_target == 'susfs'
         env:
           PAT_TOKEN: ${{ secrets.REPO_A_PAT }}
         run: |
-          git clone --depth=1 -b 23.2-lineage-ns \
+          git clone --depth=1 -b 23.2-lineage-susfs \
             https://x-access-token:${PAT_TOKEN}@github.com/Youffx/kernel_xiaomi_rosemary.git \
             4.19
 
       - name: Clone kernel (custom branch)
-        if: github.event.inputs.kernel_target == 'custom (rosemary)'
+        if: github.event.inputs.rosemary_target == 'input branch'
         env:
           PAT_TOKEN: ${{ secrets.REPO_A_PAT }}
         run: |
-          BRANCH="${{ github.event.inputs.kernel_branch }}"
+          BRANCH="${{ github.event.inputs.rosemary_branch }}"
           if [ -z "$BRANCH" ]; then
-            echo "Error: kernel_branch input is required when using custom target"
+            echo "Error: rosemary_branch input is required when using custom target"
             exit 1
           fi
           git clone --depth=1 -b "$BRANCH" \
             https://x-access-token:${PAT_TOKEN}@github.com/Youffx/kernel_xiaomi_rosemary.git \
             4.19
-
-      - name: Clone kernel (GKI 5.10)
-        if: github.event.inputs.kernel_target == 'gki-5.10 (legacy)'
+            
+      - name: Clone kernel (lineage 24.0)
+        if: github.event.inputs.ginkgo_target == 'vanilla'
         env:
           PAT_TOKEN: ${{ secrets.REPO_A_PAT }}
         run: |
-          git clone --depth=7 -b legacy \
-            https://x-access-token:${PAT_TOKEN}@github.com/Youffx/android_kernel_xiaomi_mt6785_5.10.git \
-            5.10
+          git clone --depth=1 -b 24.0-lineage \
+            https://x-access-token:${PAT_TOKEN}@github.com/Youffx/kernel_xiaomi_ginkgo.git \
+            4.14
 
-      - name: Clone KernelSU
-        if: github.event.inputs.clone_ksu == 'kernelsu (main)'
+      - name: Clone kernel (lineage susfs 24.0)
+        if: github.event.inputs.ginkgo_target == 'susfs'
         env:
           PAT_TOKEN: ${{ secrets.REPO_A_PAT }}
         run: |
-          git clone -b main \
-            https://x-access-token:${PAT_TOKEN}@github.com/Youffx/KernelSU.git \
-            ksu
+          git clone --depth=1 -b 24.0-lineage-susfs \
+            https://x-access-token:${PAT_TOKEN}@github.com/Youffx/kernel_xiaomi_ginkgo.git \
+            4.14
 
-      - name: Clone KernelSU-Next
-        if: github.event.inputs.clone_ksu == 'kernelsu-next (legacy-susfs)'
+      - name: Clone kernel (custom branch)
+        if: github.event.inputs.ginkgo_target == 'input branch'
         env:
           PAT_TOKEN: ${{ secrets.REPO_A_PAT }}
         run: |
-          git clone -b legacy-susfs \
-            https://x-access-token:${PAT_TOKEN}@github.com/Youffx/KernelSU-Next.git \
-            ksu
-
-      - name: Clone Infra-BWX
-        if: github.event.inputs.clone_infra == 'true'
-        env:
-          PAT_TOKEN: ${{ secrets.REPO_A_PAT }}
-        run: |
-          git clone --depth=1 \
-            https://x-access-token:${PAT_TOKEN}@github.com/Youffx/Infra-BWX.git \
-            Infra-BWX
+          BRANCH="${{ github.event.inputs.ginkgo_branch }}"
+          if [ -z "$BRANCH" ]; then
+            echo "Error: ginkgo_branch input is required when using custom target"
+            exit 1
+          fi
+          git clone --depth=1 -b "$BRANCH" \
+            https://x-access-token:${PAT_TOKEN}@github.com/Youffx/kernel_xiaomi_ginkgo.git \
+            4.14
 
       - name: Clone Youffx dev
         if: github.event.inputs.clone_dev == 'true'
@@ -245,46 +231,6 @@ jobs:
           npm install -g @anthropic-ai/claude-code
           sudo ln -sf "$(npm prefix -g)"/bin/* /usr/local/bin/
           claude --version
-
-      - name: Install Remotion skills
-        if: github.event.inputs.kernel_target == 'none (skip)'
-        run: |
-          npx -y skills@latest add remotion-dev/skills -g -y || true
-          P1="open"; P2="code"
-          DEST="$HOME/.config/${P1}${P2}/skills"
-          mkdir -p "$DEST"
-          cp -rn "$HOME/.agents/skills/remotion-"* "$DEST"/ 2>/dev/null || true
-          ls "$DEST" | grep remotion || true
-
-      - name: Install content support skills
-        if: github.event.inputs.kernel_target == 'none (skip)'
-        run: |
-          npx -y skills@latest add vercel-labs/agent-skills -g -y -s web-design-guidelines -s writing-guidelines || true
-          P1="open"; P2="code"
-          DEST="$HOME/.config/${P1}${P2}/skills"
-          mkdir -p "$DEST"
-          cp -rn "$HOME/.agents/skills/web-design-guidelines" "$HOME/.agents/skills/writing-guidelines" "$DEST"/ 2>/dev/null || true
-          ls "$DEST" | grep -E "web-design|writing-" || true
-
-      - name: Install free media skills
-        if: github.event.inputs.kernel_target == 'none (skip)'
-        run: |
-          npx -y skills@latest add karotkriss/remove-background -g -y -s remove-background || true
-          npx -y skills@latest add wyattowalsh/agents -g -y -s ffmpeg || true
-          npx -y skills@latest add crafter-station/trx -g -y || true
-          P1="open"; P2="code"
-          DEST="$HOME/.config/${P1}${P2}/skills"
-          mkdir -p "$DEST"
-          cp -rn "$HOME/.agents/skills/remove-background" "$HOME/.agents/skills/ffmpeg" "$HOME/.agents/skills/trx" "$DEST"/ 2>/dev/null || true
-          ls "$DEST" | grep -E "remove-background|^ffmpeg$|^trx$" || true
-
-      - name: Install FFmpeg
-        if: github.event.inputs.kernel_target == 'none (skip)'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg
-          ffmpeg -version | head -1
-          ffprobe -version | head -1
 
       - name: Configure OpenCode
         if: github.event.inputs.ai_agent == 'opencode'
